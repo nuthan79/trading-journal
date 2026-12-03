@@ -51,3 +51,34 @@ export function rangeCovering(fromIso, now = Date.now()) {
   for (const [limit, range] of RANGES) if (days <= limit) return range;
   return "max";
 }
+
+/**
+ * Yahoo with an upper bound.
+ *
+ * A stalled request used to hang with nothing to stop it, and because the
+ * host fallback is serial one bad symbol cost both hosts' waits end to end
+ * before its batch could finish. Aborted at `ms`, it rejects like any other
+ * network failure, so every caller's existing catch moves on to the next host.
+ *
+ * THE BOUND COVERS THE BODY TOO. fetch() resolves when the headers arrive;
+ * clearing the timer there would leave `res.json()` — the part that reads a
+ * year of bars — with no limit at all. So on a good response the timer stays
+ * armed until json() settles, and an abort mid-body rejects json(). Every
+ * caller reads the body through json(), and only after checking `res.ok`; a
+ * response that is not ok clears the timer at once, since nobody reads it.
+ */
+export async function yahooFetch(url, ms = 6000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), ms);
+  let res;
+  try {
+    res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store", signal: ctl.signal });
+  } catch (err) {
+    clearTimeout(t);
+    throw err;
+  }
+  if (!res.ok) { clearTimeout(t); return res; }
+  const read = res.json.bind(res);
+  res.json = () => read().finally(() => clearTimeout(t));
+  return res;
+}

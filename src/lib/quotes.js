@@ -1,4 +1,4 @@
-import { YAHOO_HOSTS, BROWSER_HEADERS, rangeCovering } from "./yahoo";
+import { YAHOO_HOSTS, rangeCovering, yahooFetch } from "./yahoo";
 /**
  * Quote sources.
  *
@@ -71,7 +71,7 @@ async function yahooOne({ symbol, exchange }) {
       const url =
         `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}` +
         `?interval=1d&range=1d`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const meta = (await res.json())?.chart?.result?.[0]?.meta;
@@ -171,7 +171,7 @@ export async function fxRate(from = "USD", to = "INR") {
   for (const host of HOSTS) {
     try {
       const url = `https://${host}/v8/finance/chart/${from}${to}=X?interval=1d&range=1d`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const meta = (await res.json())?.chart?.result?.[0]?.meta;
       const rate = meta?.regularMarketPrice ?? meta?.previousClose ?? null;
@@ -220,7 +220,7 @@ async function chartFor({ symbol, exchange }, range = "5y") {
     try {
       const url = `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}` +
                   `?interval=1d&range=${encodeURIComponent(range)}&events=split`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const r = (await res.json())?.chart?.result?.[0];
       const stamps = r?.timestamp || [];
@@ -400,7 +400,7 @@ export async function getIndexHistory({ index = "nifty500", from, to } = {}) {
       const url =
         `https://${host}/v8/finance/chart/${encodeURIComponent(spec.ticker)}` +
         `?interval=1d&range=${range}`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const r = (await res.json())?.chart?.result?.[0];

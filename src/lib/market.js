@@ -1,4 +1,4 @@
-import { YAHOO_HOSTS, BROWSER_HEADERS } from "./yahoo";
+import { YAHOO_HOSTS, yahooFetch } from "./yahoo";
 /**
  * Market context.
  *
@@ -57,7 +57,7 @@ export async function fetchIndexHistory(ticker = INDEX_TICKERS.NIFTY500, range =
       const url =
         `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}` +
         `?interval=1d&range=${range}`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const r = (await res.json())?.chart?.result?.[0];

@@ -20,7 +20,7 @@
  * own entry price is recorded on.
  */
 
-import { YAHOO_HOSTS as HOSTS, BROWSER_HEADERS, rangeCovering } from "./yahoo";
+import { YAHOO_HOSTS as HOSTS, rangeCovering, yahooFetch } from "./yahoo";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -149,7 +149,7 @@ export async function fetchBars({ symbol, exchange = "NSE", from, to }) {
       const url =
         `https://${host}/v8/finance/chart/${encodeURIComponent(ticker)}` +
         `?interval=1d&range=${range}`;
-      const res = await fetch(url, { headers: BROWSER_HEADERS, cache: "no-store" });
+      const res = await yahooFetch(url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
       const r = (await res.json())?.chart?.result?.[0];
