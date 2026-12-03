@@ -113,6 +113,18 @@ test("every Yahoo call in quotes, bars and market goes through yahooFetch", () =
   ok(/signal: ctl\.signal/.test(read("lib/yahoo.js")), "and yahooFetch passes its signal");
 });
 
+/**
+ * SAVES ASK THE STORED SESSION WHO IS WRITING, NOT THE AUTH SERVER.
+ *
+ * getUser() validates the JWT over the network on every call; it sat in front
+ * of all nineteen write paths. The id only fills user_id — RLS is the check.
+ */
+test("db.js never calls supabase.auth.getUser()", () => {
+  const src = read("lib/db.js");
+  ok(!/auth\.getUser\(/.test(src), "a network round trip in front of every save");
+  ok(/const uid = async \(\) => \(await supabase\.auth\.getSession\(\)\)\.data\.session\?\.user\?\.id;/.test(src));
+});
+
 test("the reset page keeps its deliberate grace period", () => {
   /* It LOOKS like the same unguarded getSession().then() and is not: declaring
      readiness too early told people with valid recovery links they had expired. */

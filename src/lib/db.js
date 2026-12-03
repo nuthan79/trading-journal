@@ -41,7 +41,16 @@ export const supabase = createClient(
   { auth: { flowType: "implicit", detectSessionInUrl: true, persistSession: true } }
 );
 
-const uid = async () => (await supabase.auth.getUser()).data.user?.id;
+/**
+ * Who is writing, from the stored session — not getUser(), which asks the
+ * auth server every time and put a round trip in front of every save.
+ *
+ * Safe because this is not the access check. The id only fills in user_id on
+ * a payload; Postgres decides, with RLS comparing auth.uid() from the JWT to
+ * the row (`using (auth.uid() = user_id) with check (auth.uid() = user_id)`).
+ * An id tampered with in localStorage is refused by the database.
+ */
+const uid = async () => (await supabase.auth.getSession()).data.session?.user?.id;
 
 /**
  * fetch() for this app's own API routes, carrying the access token.
@@ -2048,7 +2057,7 @@ export async function exportEverything({ region = null } = {}) {
   return {
     exported_at: new Date().toISOString(),
     region: region || "all",
-    account: { user_id, email: (await supabase.auth.getUser()).data?.user?.email ?? null },
+    account: { user_id, email: (await supabase.auth.getSession()).data?.session?.user?.email ?? null },
     note:
       (region
         ? `The ${region} book of this account, and the profile behind it. `
