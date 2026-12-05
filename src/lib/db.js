@@ -2,6 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { isPreset, presetPath } from "./avatars";
+import { atOnce } from "./atOnce";
 // The pure half of restore. Kept in its own file so it can be run against a
 // real export in plain node, with no Supabase client anywhere near it.
 import { inspectExport, planRestore, RESTORE_ORDER, SKIPPED_TABLES } from "./restore";
@@ -602,13 +603,14 @@ export async function markOpenPositions(openTrades) {
   }
 
   const byKey = new Map(quotes.map((x) => [key(x.exchange, x.symbol), x]));
-  const marked = [];
 
-  // Sequential updates: a handful of open positions, and this keeps one bad
-  // row from failing the whole batch.
-  for (const t of openTrades) {
+  /* The saves go out together (lib/atOnce.js). They were sequential — "a
+     handful of open positions" — until a 23-position book spent four seconds
+     of a seven-second Refresh waiting on them one by one. One bad row still
+     fails alone: its error is logged and the rest are kept. */
+  const marked = await atOnce(openTrades, async (t) => {
     const hit = byKey.get(key(t.exchange, t.symbol));
-    if (!hit?.price) continue;
+    if (!hit?.price) return null;
 
     /**
      * prev_close rides along with last_price, and is written even when the
@@ -661,9 +663,9 @@ export async function markOpenPositions(openTrades) {
       .select("id,last_price,last_price_at,prev_close,day_high,day_low,peak_mark")
       .single();
 
-    if (!error && data) marked.push(data);
-    else if (error) console.warn("[mark]", t.symbol, error.message);
-  }
+    if (error) console.warn("[mark]", t.symbol, error.message);
+    return !error && data ? data : null;
+  }, { onError: (err, t) => console.warn("[mark]", t.symbol, err?.message) });
 
   return { marked, error: marked.length ? null : "Nothing could be marked" };
 }
