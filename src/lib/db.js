@@ -255,6 +255,31 @@ export async function listExitsByTrade() {
   return byTrade;
 }
 
+/**
+ * Splits recorded against each trade, keyed by trade id — see migration 058.
+ * Same shape as listExitsByTrade, and the same bargain: a database where the
+ * migration has not run simply has none.
+ */
+export async function listSplitsByTrade() {
+  let rows;
+  try {
+    rows = await fetchAllPages(() =>
+      supabase
+        .from("trade_splits")
+        .select("*")
+        .order("split_date", { ascending: true })
+        .order("id", { ascending: true })
+    );
+  } catch (error) {
+    if (isMissingTable(error)) return {};
+    throw error;
+  }
+
+  const byTrade = {};
+  for (const s of rows) (byTrade[s.trade_id] ||= []).push(s);
+  return byTrade;
+}
+
 // 42P01 is Postgres "undefined_table"; PostgREST also reports an unknown
 // relation as PGRST205 before it has reloaded its schema cache.
 const isMissingTable = (error) =>
@@ -1795,6 +1820,8 @@ export async function listClosesOn(keys = []) {
 }
 
 export async function applySplitAdjustments(plan = []) {
+  const user_id = await uid();
+  const unrecorded = [];
   let done = 0;
   for (const p of plan) {
     const patch = {
@@ -1819,8 +1846,34 @@ export async function applySplitAdjustments(plan = []) {
       .update({ split_adjusted_to: p.split_adjusted_to }).eq("id", p.id);
     if (markErr) throw new Error(migrationHint(markErr) || markErr.message);
     done += 1;
+
+    /* The record of it (058): one row per split, every one carrying the same
+       before-figures, because they were applied together as one factor. AFTER
+       the adjustment and never a condition of it — the restated numbers are
+       what matters, and a missing note must not hold them back. A failure is
+       collected and said once every position has landed. */
+    const rows = (p.splits || []).map((s) => ({
+      trade_id: p.id, user_id,
+      split_date: s.date, ratio: s.ratio,
+      was_quantity: p.was?.quantity ?? null,
+      was_entry_price: p.was?.entry_price ?? null,
+      was_stop_loss: p.was?.stop_loss ?? null,
+    }));
+    if (rows.length) {
+      const { error: recErr } = await supabase.from("trade_splits").insert(rows);
+      if (recErr) unrecorded.push(recErr);
+    }
   }
   track("splits_adjusted", { trades: done });
+  if (unrecorded.length) {
+    const n = unrecorded.length;
+    throw new Error(isMissingTable(unrecorded[0])
+      ? `${done} position${done === 1 ? "" : "s"} restated for the split, but the record of what `
+        + `${done === 1 ? "it" : "they"} said before was not kept: migration 058 hasn't been run `
+        + `(supabase/058_trade_splits.sql).`
+      : `${done} position${done === 1 ? "" : "s"} restated for the split, but the record of what `
+        + `${n === 1 ? "one" : `${n}`} said before could not be saved: ${unrecorded[0].message}`);
+  }
   return done;
 }
 

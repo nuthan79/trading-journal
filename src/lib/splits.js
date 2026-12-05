@@ -103,7 +103,8 @@ export function adjustForSplits(trade, splits = []) {
     exits,
     split_adjusted_to: due[due.length - 1].date,
     /* For the card: what it says now, and what it would say. */
-    was: { quantity: Number(trade.quantity), entry_price: Number(trade.entry_price) },
+    was: { quantity: Number(trade.quantity), entry_price: Number(trade.entry_price),
+           stop_loss: trade.stop_loss == null ? null : Number(trade.stop_loss) },
   };
 }
 

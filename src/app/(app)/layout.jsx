@@ -7,7 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Plus, LayoutGrid, Layers, Table2, LineChart, BookOpen, ClipboardList, Target, Brain, Upload, Activity } from "lucide-react";
 import {
   supabase, getProfile, saveProfile as dbSaveProfile,
-  listTrades, listExitsByTrade, saveExits, saveTrade as dbSaveTrade, deleteTrade as dbDeleteTrade,
+  listTrades, listExitsByTrade, listSplitsByTrade, saveExits, saveTrade as dbSaveTrade, deleteTrade as dbDeleteTrade,
   listDiary, saveDiary as dbSaveDiary, deleteDiary as dbDeleteDiary,
   listFlows, listFilters, saveFilter, deleteFilter,
   markOpenPositions, signInWithPassword, signOut,
@@ -54,13 +54,16 @@ import { JournalContext } from "./JournalContext";
  * sits on t.charges and derivePosition sums both — putting it in one place
  * only is what keeps the total honest.
  */
-function withExits(t, exitsByTrade) {
+function withExits(t, exitsByTrade, splitsByTrade) {
+  /* Splits the trade was restated for (058) ride along as `splitEvents` — an
+     event inside the trade, never a trade of its own. Most books have none. */
+  const splitEvents = splitsByTrade?.[t.id] || [];
   const real = exitsByTrade?.[t.id];
-  if (real?.length) return { ...t, exits: real };
+  if (real?.length) return { ...t, exits: real, splitEvents };
   if (t.status === "closed" && t.exit_date) {
-    return { ...t, exits: [{ exit_date: t.exit_date, quantity: t.quantity, price: t.exit_price }] };
+    return { ...t, exits: [{ exit_date: t.exit_date, quantity: t.quantity, price: t.exit_price }], splitEvents };
   }
-  return { ...t, exits: [] };
+  return { ...t, exits: [], splitEvents };
 }
 
 /**
@@ -319,6 +322,7 @@ export default function AppLayout({ children }) {
   const [loading, setLoading] = useState(true);
   const [allTrades, setAllTrades] = useState([]);
   const [exitsByTrade, setExitsByTrade] = useState({});
+  const [splitsByTrade, setSplitsByTrade] = useState({});
   const [allDiary, setAllDiary] = useState([]);
   const [allFlows, setAllFlows] = useState([]);
   /* Which markets this user may write in. Empty is the normal answer: India
@@ -392,9 +396,12 @@ export default function AppLayout({ children }) {
    * in place, so neither shows up in the in-memory list without this.
    */
   const reloadTrades = useCallback(async () => {
-    const [t, x] = await Promise.all([listTrades(), listExitsByTrade()]);
+    /* The splits too: applying one is a reload, and its record should show
+       the moment the position is restated, not on the next visit. */
+    const [t, x, sp] = await Promise.all([listTrades(), listExitsByTrade(), listSplitsByTrade()]);
     setAllTrades(t);
     setExitsByTrade(x);
+    setSplitsByTrade(sp);
     return t;
   }, []);
 
@@ -433,8 +440,11 @@ export default function AppLayout({ children }) {
     if (!profile?.onboarded_at) return;
     (async () => {
       try {
-        const [t, d, fl, ex, sv, ac] = await Promise.all([
+        const [t, d, fl, ex, sp, sv, ac] = await Promise.all([
           listTrades(), listDiary(), listFlows(), listExitsByTrade(),
+          /* In the same round trip, so it costs no time: the detail panel
+             reads these and must open instantly, not fetch on demand. */
+          listSplitsByTrade(),
           /* A journal that predates migration 043 has no saved_filters table
              and would fail the whole load on one missing feature. Views are a
              convenience over trades; they are not worth taking the book down
@@ -448,6 +458,7 @@ export default function AppLayout({ children }) {
         setAllDiary(d);
         setAllFlows(fl);
         setExitsByTrade(ex);
+        setSplitsByTrade(sp);
         setAllFilters(sv);
         setAccess(ac);
 
@@ -642,13 +653,15 @@ export default function AppLayout({ children }) {
   const all = useMemo(
     () => (demo ? demo.trades : trades).map((raw) => {
       const t = { ...raw, ...mtf };
+      const w = withExits(t, exitsByTrade, splitsByTrade);
       return {
         ...t,
-        ...derivePosition(withExits(t, exitsByTrade), accountSize),
+        ...derivePosition(w, accountSize),
+        splitEvents: w.splitEvents,   // derivePosition hands back `exits`, not this
         status: t.status, // authoritative from the DB; a trigger keeps it in step with the tranches
       };
     }),
-    [demo, trades, exitsByTrade, accountSize, mtf]
+    [demo, trades, exitsByTrade, splitsByTrade, accountSize, mtf]
   );
   // Every closed trade, whether or not its R is computable. Filtering on
   // isFinite(r) here made a trade with no stop vanish from the money figures

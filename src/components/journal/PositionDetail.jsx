@@ -2,7 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Pencil, Trash2, X, ChevronUp, ChevronDown, ChevronLeft, ChevronRight, LogOut, ImagePlus, Flag, Check } from "lucide-react";
-import { money, rfmt, pct, signedPct, today } from "@/lib/format";
+import { money, rfmt, pct, signedPct, today, activeRegion, currencySign } from "@/lib/format";
+import { region as regionInfo } from "@/lib/regions";
+import { splitTimeline, longDay } from "@/lib/splitEvents";
 import { isMtf } from "@/lib/mtf";
 import Money from "@/components/Money";
 import { chartUrl } from "@/lib/db";
@@ -201,6 +203,19 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
   const qty = Number(row.quantity);
   const perShare = row.riskPerShare;
   const exits = row.exits || [];
+  /* Sells and the splits the trade was restated for, in one date order. A
+     split sorts ahead of a sell on its own day: that sell was already in the
+     new shares (see splitsDue). Splits come from the record, never a ratio. */
+  const legs = [
+    ...exits.map((e, i) => ({ e, i, at: String(e.exit_date || "").slice(0, 10), o: 1 })),
+    ...splitTimeline(row).map((corp, i) => ({ corp, i, at: corp.date, o: 0 })),
+  ].sort((a, b) => a.at.localeCompare(b.at) || a.o - b.o);
+  const shares = (v) => new Intl.NumberFormat(regionInfo(activeRegion()).locale,
+    { maximumFractionDigits: 4 }).format(v);
+  /* A price as the column beside it writes one — two decimals, the book's own
+     currency, never the display conversion: it is what the row said. */
+  const price = (v) => `${currencySign(activeRegion())}${new Intl.NumberFormat(regionInfo(activeRegion()).locale,
+    { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)}`;
   // Everything sold. The panel keeps its shape either way — same legs, same
   // arithmetic — but stops offering a mark, a live risk or a sell to record,
   // none of which mean anything once there's nothing left on the table.
@@ -458,7 +473,38 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
                   <td className="num pd-dim">—</td>
                 </tr>
 
-                {exits.map((e, i) => {
+                {legs.map(({ e, i, corp }) => {
+                  if (corp) return (
+                    <tr key={`corp-${i}`} className="pd-corp">
+                      <td>
+                        {/* Read by hand, not through day(): a stored date
+                            parsed as UTC is the day before in New York. */}
+                        <span className="mono">{longDay(corp.date).replace(/^(\d) /, "0$1 ")}</span>
+                        <span className="pd-leg" data-kind="corp">split</span>
+                      </td>
+                      {corp.kind === "restated" ? (
+                        /* Adjusted before 058: the date is all that was kept. */
+                        <td colSpan={4} className="pd-corp-say">
+                          Restated for a split on {longDay(corp.date)}
+                        </td>
+                      ) : (
+                        <td colSpan={4} className="pd-corp-say">
+                          {corp.label} split
+                          {corp.figures?.quantity && (
+                            <> · {shares(corp.figures.quantity[0])} → {shares(corp.figures.quantity[1])} shares</>
+                          )}
+                          {corp.figures && (corp.figures.entry || corp.figures.stop) && (
+                            <span className="pd-corp-was">
+                              {corp.together > 1 && <>{corp.together} splits applied together · </>}
+                              {corp.figures.entry && <>entry {price(corp.figures.entry[0])} → {price(corp.figures.entry[1])}</>}
+                              {corp.figures.entry && corp.figures.stop && " · "}
+                              {corp.figures.stop && <>stop {price(corp.figures.stop[0])} → {price(corp.figures.stop[1])}</>}
+                            </span>
+                          )}
+                        </td>
+                      )}
+                    </tr>
+                  );
                   const held = daysBetween(row.entry_date, e.exit_date);
                   const gross = (Number(e.price) - entry) * Number(e.quantity) * dir;
                   const net = gross - (Number(e.charges) || 0);
@@ -729,6 +775,12 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
           .pd-leg[data-kind="in"] { color: var(--ink3); }
           .pd-leg[data-kind="out"] { color: var(--long); }
           .pd-leg[data-kind="hold"] { color: var(--brass); }
+          /* A corporate action inside the trade — not a leg, and not .pd-split,
+             which is the P&L sentence on the card above. */
+          .pd-leg[data-kind="corp"] { color: var(--ink2); }
+          .pd-corp td { background: var(--paper); }
+          .pd-corp-say { font-size: 12px; color: var(--ink2); line-height: 1.55; white-space: normal; }
+          .pd-corp-was { display: block; color: var(--ink3); font-variant-numeric: tabular-nums; }
           .pd-mtf { margin: 8px 2px 0; font-size: 12px; color: var(--ink3); line-height: 1.6; }
           .pd-mtf b { color: var(--ink2); font-weight: 600; }
           .pd-openrow { background: #FAFBFA; }

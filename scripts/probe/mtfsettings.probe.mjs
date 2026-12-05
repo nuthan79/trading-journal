@@ -121,7 +121,7 @@ test("a trade not on margin reads as counted, never as 'MTF not taken out'", () 
 test("the layout lays the settings onto every trade before deriving it", () => {
   const s = read("app/(app)/layout.jsx");
   ok(/const t = \{ \.\.\.raw, \.\.\.mtf \};/.test(s));
-  ok(/\[demo, trades, exitsByTrade, accountSize, mtf\]/.test(s), "and recomputes when they change");
+  ok(/\[demo, trades, exitsByTrade, splitsByTrade, accountSize, mtf\]/.test(s), "and recomputes when they change");
 });
 
 test("the form's figures use the same settings", () => {
