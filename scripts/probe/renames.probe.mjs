@@ -108,9 +108,11 @@ test("Holdings marks a renamed holding, once per stock, in India only", () => {
  * The repo is public, and one `git add -A` has already pushed a PAN to it.
  * A job that commits on its own, unwatched, must name what it commits.
  */
-test("the weekly job refreshes on a schedule and on demand, naming its files", () => {
+test("the symbol job refreshes on a schedule and on demand, naming its files", () => {
   const y = read(".github/workflows/refresh-symbols.yml");
-  ok(/schedule:\s*\n\s*- cron: "30 2 \* \* 6"/.test(y), "Saturday 08:00 IST");
+  /* Twice a week: a Monday listing waited until Saturday on one run. */
+  const crons = [...y.matchAll(/^\s*- cron: "([^"]+)"/gm)].map((m) => m[1]);
+  eq(crons.join(" | "), "30 15 * * 2 | 30 2 * * 6", "Tuesday 21:00 IST and Saturday 08:00 IST, nothing else");
   ok(/workflow_dispatch:/.test(y), "and a Run button, to test it by hand");
   ok(/contents: write/.test(y));
   for (const s of ["symbols", "symbols:us", "sectors:us", "probe", "probe:tz"]) {
