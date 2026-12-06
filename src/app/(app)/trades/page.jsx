@@ -81,6 +81,7 @@ function TradesInner() {
       edge={edge}
       onClearFilter={() => router.push("/trades")}
       onAcknowledgeDuplicate={ackDuplicate}
+      say={say}
       onAttachChart={saveDiaryEntry}
       onRemoveChart={removeChartFromEntry}
       /**

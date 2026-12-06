@@ -1,5 +1,6 @@
 "use client";
 
+import CopyToTradingView from "./CopyToTradingView";
 import { Fragment, useMemo, useState } from "react";
 import { RefreshCw, Flag, Rocket, CornerDownRight, Download, ChevronRight } from "lucide-react";
 import { money, rfmt, pct, signedPct, moneyParts, currencySign, exportFilename,
@@ -316,7 +317,7 @@ export default function Holdings({
   open, closed, diary = [], journalName = "", onRefresh, refreshing, onAckBreakeven,
   onEditTrade, onExitTrade, onDeleteTrade, onAttachChart, onRemoveChart,
   onFixSoldSnapshots, splitPlan: splitPlanRows = [], onFixSplits,
-  splitsUnsure = [], accountSize = 0, live = false,
+  splitsUnsure = [], accountSize = 0, live = false, say,
 }) {
   const [detailId, setDetailId] = useState(null);
   const [acked, setAcked] = useState([]);
@@ -1315,6 +1316,8 @@ export default function Holdings({
               <Download size={13} />CSV
             </button>
           )}
+          {/* What the table shows, in its order — `rows`, not `open`. */}
+          <CopyToTradingView rows={rows} say={say} noun="holding" />
           <button className="btn ghost sm" onClick={onRefresh} disabled={refreshing}>
             <RefreshCw size={13} />{refreshing ? "Refreshing…" : "Refresh prices"}
           </button>

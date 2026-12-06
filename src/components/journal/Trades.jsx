@@ -1,5 +1,6 @@
 "use client";
 
+import CopyToTradingView from "./CopyToTradingView";
 import { useEffect, useMemo, useState } from "react";
 import { matchesEdgeFilter, describeEdgeFilter } from "@/lib/edge";
 import Link from "next/link";
@@ -124,7 +125,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
                                  onAttachChart, onRemoveChart, onSaveStop,
                                  filters = [], onSaveView, onDeleteView, journalName = "",
                                  mistake = "", missing = "", edge = null, onClearFilter,
-                                 onAcknowledgeDuplicate }) {
+                                 onAcknowledgeDuplicate, say }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState({ k: "entry_date", dir: -1 });
@@ -804,6 +805,9 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
                   onClick={() => exportCsv(rows, viewLabel, journalName, sectorOf, capOf)}>
             <Download size={13} />CSV
           </button>
+          {/* `rows` again, and only `rows`: on the Closed tab, closed trades
+              — never the whole book. That is the feature. */}
+          <CopyToTradingView rows={rows} say={say} noun="trade" />
         </div>
       </div>
 

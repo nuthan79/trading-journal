@@ -238,6 +238,7 @@ journalName={profile?.journal_name}
       diary={diary}
       onRefresh={refresh}
       live={live}
+      say={say}
       onAttachChart={saveDiaryEntry}
       onRemoveChart={removeChartFromEntry}
       refreshing={refreshing}

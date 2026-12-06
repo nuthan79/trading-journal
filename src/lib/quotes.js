@@ -46,6 +46,40 @@ export function yahooTicker(symbol, exchange) {
   return (suffix ? raw : raw.replace(/\./g, "-")) + suffix;
 }
 
+/**
+ * A symbol and its venue, as TradingView spells it.
+ *
+ * Beside yahooTicker on purpose: these are the same question asked of two
+ * vendors, and they disagree in a way that bites. Yahoo wants a share
+ * class as BRK-B and 404s on BRK.B; TradingView wants BRK.B. So this must
+ * NOT be yahooTicker with a different suffix table — the dash substitution
+ * there is wrong here, in the opposite direction.
+ *
+ * BSE takes the SYMBOL, never the scrip code. The `c` field on a BSE row
+ * is the canonical BSE id and is not a ticker for anyone.
+ *
+ * Checked against TradingView's own symbol search, 6 Dec 2026:
+ *   - NYSE Arca listings sit under AMEX (AMEX:SPY) and Cboe BZX under CBOE
+ *     (CBOE:AAAU). Most US ETFs are on one of the two; without these rows
+ *     they would fall through to "NSE:SPY".
+ *   - An Indian hyphen is an underscore on both exchanges — NSE:BAJAJ_AUTO,
+ *     BSE:BAJAJ_AUTO — and "&" stays (NSE:M&M). The Footprints app writes
+ *     the same, so a list copied from either pastes the same way.
+ */
+const TV_EXCHANGE = { NSE: "NSE", BSE: "BSE",
+                      NASDAQ: "NASDAQ", NYSE: "NYSE", AMEX: "AMEX",
+                      ARCA: "AMEX", BATS: "CBOE" };
+const TV_INDIA = new Set(["NSE", "BSE"]);
+
+export function tradingViewTicker(symbol, exchange) {
+  const raw = String(symbol || "").trim().toUpperCase();
+  if (!raw) return null;
+  /* An unknown exchange is India, for yahooTicker's reason: every row written
+     before regions existed is Indian. */
+  const venue = TV_EXCHANGE[String(exchange || "").trim().toUpperCase()] || "NSE";
+  return `${venue}:${TV_INDIA.has(venue) ? raw.replace(/-/g, "_") : raw}`;
+}
+
 
 /* ------------------------------------------------------------------ */
 /*  Source: Yahoo Finance (unofficial)                                 */
