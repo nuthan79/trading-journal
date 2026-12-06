@@ -90,15 +90,56 @@ test("Holdings copies its visible rows — never open or closed", () => {
   ok(!/=\{(all|closed|open)\b/.test(tags[0]), "not the book");
 });
 
-test("the button copies only what it was handed, says the count, and catches a refusal", () => {
+test("the button copies only what it was handed, and catches a refusal", () => {
   const src = read("components/journal/CopyToTradingView.jsx");
   ok(!/useJournal|\ball\b\s*[,)}]|\bclosed\b\s*[,)}]/.test(src), "it never reaches past its rows");
   ok(/const tickers = watchlistTickers\(rows\);/.test(src));
-  ok(/Copy \{n\} to TradingView/.test(src), "the count is in the label");
   ok(/disabled=\{!n\}/.test(src), "and nothing to copy is a disabled button");
   const handler = src.slice(src.indexOf("const copy = async"), src.indexOf("return (", src.indexOf("const copy = async")));
   ok(/try \{\s*await navigator\.clipboard\.writeText\(text\);/.test(handler), "the clipboard call is inside a try");
   ok(/\} catch \{\s*setManual\(text\);/.test(handler), "a refusal puts the list in a box to copy by hand");
   ok(/copied — paste into a TradingView watchlist\./.test(handler));
   ok(!/download|Blob|createObjectURL/i.test(src), "clipboard only");
+});
+
+/**
+ * THE COUNT LIVES IN THE HOVER.
+ *
+ * "Copy 320 to TradingView" was four times the width of CSV beside it. The
+ * count looks informative, which is exactly how it creeps back; the toast and
+ * the status tab already say it.
+ */
+const button = () => {
+  const src = read("components/journal/CopyToTradingView.jsx");
+  const open = src.indexOf("<button type=\"button\" className=\"btn ghost sm\"");
+  const tag = src.slice(open, src.indexOf("</button>", open));
+  return { src, title: tag.slice(tag.indexOf("title="), tag.indexOf("}>") + 1), label: tag.slice(tag.indexOf("}>") + 2) };
+};
+
+test("the label is a word, never a count", () => {
+  const { label } = button();
+  ok(label.includes("TradingView") && label.includes("CandlestickChart"), `the label: ${label}`);
+  ok(!/\{\s*(n|tickers|rows)\b|\$\{/.test(label), `no count in the label: ${label}`);
+  ok(!/<Copy\b|\bCopy\b[^a-z]/.test(label.replace(/Copied/g, "")), "and not the old Copy icon or wording");
+});
+
+test("the hover carries the count, so nothing is lost", () => {
+  const { title } = button();
+  ok(/\$\{n\} symbol\$\{n === 1 \? "" : "s"\} on screen — copies to a TradingView watchlist/.test(title), title);
+});
+
+test("a copy flashes Copied, restarts on a second click, and never outlives the screen", () => {
+  const { src } = button();
+  ok(/const FLASH_MS = 1500;/.test(src));
+  ok(/useEffect\(\(\) => \(\) => clearTimeout\(flash\.current\), \[\]\);/.test(src), "cleared on unmount");
+  const handler = src.slice(src.indexOf("const copy = async"), src.indexOf("} catch {", src.indexOf("const copy = async")));
+  ok(/clearTimeout\(flash\.current\);\s*setCopied\(true\);\s*flash\.current = setTimeout\(\(\) => setCopied\(false\), FLASH_MS\);/.test(handler),
+     "restarted on each success, after the write");
+  const fail = src.slice(src.indexOf("} catch {"), src.indexOf("return (", src.indexOf("} catch {")));
+  ok(!/setCopied\(true\)/.test(fail), "never on a failure");
+  ok(!/(transition|animation)\s*:/.test(src), "the swap is the whole effect");
+  /* Both screens render this one button, so both get all of the above. */
+  for (const f of ["components/journal/Trades.jsx", "components/journal/Holdings.jsx"]) {
+    ok(/<CopyToTradingView rows=\{rows\} say=\{say\} \/>/.test(read(f)), f);
+  }
 });

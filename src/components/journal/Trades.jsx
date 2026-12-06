@@ -807,7 +807,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
           </button>
           {/* `rows` again, and only `rows`: on the Closed tab, closed trades
               — never the whole book. That is the feature. */}
-          <CopyToTradingView rows={rows} say={say} noun="trade" />
+          <CopyToTradingView rows={rows} say={say} />
         </div>
       </div>
 

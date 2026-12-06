@@ -1317,7 +1317,7 @@ export default function Holdings({
             </button>
           )}
           {/* What the table shows, in its order — `rows`, not `open`. */}
-          <CopyToTradingView rows={rows} say={say} noun="holding" />
+          <CopyToTradingView rows={rows} say={say} />
           <button className="btn ghost sm" onClick={onRefresh} disabled={refreshing}>
             <RefreshCw size={13} />{refreshing ? "Refreshing…" : "Refresh prices"}
           </button>
