@@ -1316,8 +1316,6 @@ export default function Holdings({
               <Download size={13} />CSV
             </button>
           )}
-          {/* What the table shows, in its order — `rows`, not `open`. */}
-          <CopyToTradingView rows={rows} say={say} />
           <button className="btn ghost sm" onClick={onRefresh} disabled={refreshing}>
             <RefreshCw size={13} />{refreshing ? "Refreshing…" : "Refresh prices"}
           </button>
@@ -1574,10 +1572,13 @@ export default function Holdings({
         </div>
       </div>
 
-      <div style={{ display: "flex", justifyContent: "flex-end", margin: "0 0 8px" }}>
+      {/* Beside Columns, over the table it copies — as on Trades. */}
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, margin: "0 0 8px" }}>
         <ColumnPicker columns={HOLDINGS_COLUMNS.filter((c) => (mtfHere || c.k !== "margin")
                                                       && (capHere || c.k !== "mcap"))}
                       prefs={colPrefs} resetLabel="Essentials" />
+        {/* What the table shows, in its order — `rows`, not `open`. */}
+        <CopyToTradingView rows={rows} say={say} />
       </div>
 
       <div className="card scroll ps-table">
