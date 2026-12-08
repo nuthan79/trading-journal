@@ -820,7 +820,8 @@ export function byPeriod(
     const perPosition = new Map();
     for (const e of b.events) {
       const cur = perPosition.get(e.trade.id)
-        || { pnl: 0, r: 0, hasR: false, exit_date: e.when, entry_date: e.trade.entry_date };
+        || { pnl: 0, r: 0, hasR: false, exit_date: e.when, entry_date: e.trade.entry_date,
+             finished: e.trade.status === "closed" };
       if (isFinite(e.pnl)) cur.pnl += e.pnl;
       if (isFinite(e.r)) { cur.r += e.r; cur.hasR = true; }
       if (e.when > cur.exit_date) cur.exit_date = e.when;
@@ -834,9 +835,27 @@ export function byPeriod(
       pnl: x.pnl,
       exit_date: x.exit_date,
       entry_date: x.entry_date,
+      finished: x.finished,
     }));
 
-    const s = stats(results);
+    /**
+     * BY ENTRY, A VERDICT WAITS FOR THE POSITION TO FINISH.
+     *
+     * This basis asks "how did the trades I took in this period turn out". A
+     * part-sold position has not turned out yet: its sold part entered the
+     * win rate and expectancy as a whole result, and the row's "Closed" count
+     * included it — so Nov 26 said 6 closed while Trades' Closed tab, opened
+     * from the same row, listed 5. Measured on a real book: six rows off, by
+     * exactly its three part-sold positions.
+     *
+     * So the verdict figures (win rate, expectancy, total R) and `settled`
+     * count finished positions only; a part-sold one sits in the open gap
+     * with the others still running. Net P&L keeps its banked money — money
+     * counts every sell, as everywhere else. By EXIT nothing changes: there a
+     * period holds sells, and each is the result of that period by design.
+     */
+    const verdict = byEntry ? results.filter((x) => x.finished) : results;
+    const s = stats(verdict);
     const pnl = results.reduce((a, x) => a + (isFinite(x.pnl) ? x.pnl : 0), 0);
     /* Summed over the EVENTS rather than the rolled-up positions, because a
        charge belongs to a sell — two sells in one period are two charges, and
@@ -867,7 +886,7 @@ export function byPeriod(
       // Entries started in this period vs how many have finished. Only the
       // closed ones can carry an R, so the gap is what the row can't see yet.
       started: byEntry ? startedIn.get(b.key) ?? b.trades.length : null,
-      settled: byEntry ? b.trades.length : null,
+      settled: byEntry ? verdict.length : null,
       pnl,
       charges,
       margin,

@@ -52,7 +52,9 @@ test("every row's count is exactly the trades its link opens — every grain, bo
         const listed = ALL.filter((t) => inPeriod(t, f));
         if (basis === "entry") {
           eq(listed.length, r.started, `${grain} entry ${r.key}: started`);
-          eq(BANKING.filter((t) => inPeriod(t, f)).length, r.settled, `${grain} entry ${r.key}: settled`);
+          /* The Closed tab on Trades: fully sold only. A part-sold position is
+             not finished, so it is not in the row's "closed" either. */
+          eq(listed.filter((t) => t.status === "closed").length, r.settled, `${grain} entry ${r.key}: settled = the Closed tab`);
         } else {
           eq(listed.length, r.trades, `${grain} exit ${r.key}`);
         }
@@ -103,4 +105,26 @@ test("Trades filters by the table's rule, and not to closed trades only", () => 
      "the same function, with no status test beside it — part-sold and open entries belong");
   ok(/: period \? periodBackHref\(period\)/.test(src), "Back goes to the table");
   ok(/period=\{period\}/.test(read("app/(app)/trades/page.jsx")));
+});
+
+/**
+ * BY ENTRY, A PART-SOLD POSITION HAS NO VERDICT YET.
+ *
+ * Found by opening every row of a real book: six by-entry rows said one to
+ * three more "closed" than the Closed tab listed — exactly its part-sold
+ * positions, whose sold part was also entering the win rate as a result.
+ */
+test("by entry, a part-sold position is in the money but not in the verdict", () => {
+  const [nov] = byPeriod(BANKING, "month", { openingCapital: 5e6, basis: "entry", universe: ALL })
+    .filter((r) => r.key === "Nov 26");
+  eq(nov.started, 2, "HELD and PART were entered");
+  eq(nov.settled, 0, "neither has finished");
+  ok(!(nov.n > 0), "so there is no win rate or expectancy to give");
+  ok(Math.abs(nov.pnl - PART.realisedPnl) < 0.01, "but PART's banked sale is still in net P&L");
+});
+
+test("by exit, a part-sold position's sale is still that period's result", () => {
+  const [dec] = byPeriod(BANKING, "month", { openingCapital: 5e6, basis: "exit" }).filter((r) => r.key === "Dec 26");
+  eq(dec.trades, 1);
+  eq(dec.n, 1, "a sell is a realisation, and by exit it counts — unchanged");
 });
