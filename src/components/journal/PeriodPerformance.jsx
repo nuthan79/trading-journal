@@ -1,6 +1,8 @@
 "use client";
 
 import { useState, useMemo } from "react";
+import Link from "next/link";
+import { periodHref, PERIOD_GRAINS, PERIOD_BASES } from "@/lib/periodFilter";
 import { byPeriod } from "@/lib/calc";
 import { money, rfmt, pct, signedPct } from "@/lib/format";
 import Money from "@/components/Money";
@@ -54,8 +56,17 @@ export default function PeriodPerformance({ closed, openingCapital, flows = [], 
   // Opens on financial years: a monthly table of a long record is dozens of
   // rows deep, and the first thing anyone wants from it is the shape of a
   // year. Months are one click away when the question gets narrower.
-  const [grain, setGrain] = useState("year");
-  const [basis, setBasis] = useState("exit");
+  /* Unless Trades' Back sent you here: then the grain and basis you left on.
+     Reading location in an initializer is safe — the layout renders nothing
+     until the session resolves, so this never runs on the server. */
+  const [grain, setGrain] = useState(() => {
+    const g = new URLSearchParams(window.location.search).get("grain");
+    return PERIOD_GRAINS.includes(g) ? g : "year";
+  });
+  const [basis, setBasis] = useState(() => {
+    const b = new URLSearchParams(window.location.search).get("basis");
+    return PERIOD_BASES.includes(b) ? b : "exit";
+  });
   const byEntry = basis === "entry";
 
   const rows = useMemo(
@@ -205,7 +216,16 @@ export default function PeriodPerformance({ closed, openingCapital, flows = [], 
           <tbody>
             {shown.map((r) => (
               <tr key={r.key}>
-                <td><b style={{ fontWeight: 600 }}>{r.key}</b></td>
+                {/* The trades behind the row, as Analysis rows do. By exit
+                    that is every position with a sell in the period. */}
+                <td>
+                  <Link className="pp-go" href={periodHref({ key: r.key, grain, basis })}
+                        title={byEntry
+                          ? `See the ${r.started ?? r.trades} trade${(r.started ?? r.trades) === 1 ? "" : "s"} entered in ${r.key}`
+                          : `See the ${r.trades} position${r.trades === 1 ? "" : "s"} that sold in ${r.key}`}>
+                    {r.key}
+                  </Link>
+                </td>
                 <td className="num"
                     title={byEntry && r.started > r.settled
                       ? `${r.started - r.settled} entered this period and still open`
@@ -309,6 +329,15 @@ export default function PeriodPerformance({ closed, openingCapital, flows = [], 
         </table>
       </div>
 
+      {/* global: the anchor is rendered by next/link, which a scoped block
+          does not reach. Prefixed so it stays on this table. */}
+      <style jsx global>{`
+        .pp-go {
+          color: inherit; text-decoration: none; font-weight: 600;
+          border-bottom: 1px dotted var(--ink3);
+        }
+        .pp-go:hover { color: var(--brass); border-bottom-color: var(--brass); }
+      `}</style>
       <style jsx>{`
         .pp-head {
           display: flex; align-items: flex-end; justify-content: space-between;

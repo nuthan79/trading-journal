@@ -1,5 +1,6 @@
 "use client";
 
+import { periodFilterFrom } from "@/lib/periodFilter";
 import { Suspense, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Trades from "@/components/journal/Trades";
@@ -37,6 +38,8 @@ function TradesInner() {
      would give Trades' row filter a new dependency each time and make it
      recompute over the whole journal for nothing. */
   const edgeKey = params.toString();
+  /* A row of "Performance by period" — see lib/periodFilter.js. */
+  const period = useMemo(() => periodFilterFrom(params), [edgeKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const edge = useMemo(() => (params.get("dim")
     ? {
         dim: params.get("dim"),
@@ -79,6 +82,7 @@ function TradesInner() {
       mistake={mistake}
       missing={missing}
       edge={edge}
+      period={period}
       onClearFilter={() => router.push("/trades")}
       onAcknowledgeDuplicate={ackDuplicate}
       say={say}

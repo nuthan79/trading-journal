@@ -3,6 +3,7 @@
 import CopyToTradingView from "./CopyToTradingView";
 import { useEffect, useMemo, useState } from "react";
 import { matchesEdgeFilter, describeEdgeFilter } from "@/lib/edge";
+import { inPeriod, describePeriodFilter, periodBackHref } from "@/lib/periodFilter";
 import Link from "next/link";
 import { Plus, Pencil, Trash2, Download, Image as ImageIcon, X, Check, Flag, Upload, ArrowLeft } from "lucide-react";
 import { money, rfmt, pct, signedPct, exportFilename, dmy } from "@/lib/format";
@@ -124,7 +125,7 @@ const TAB_LABEL = { open: "Open", closed: "Closed", winners: "Winners", losers: 
 export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNew,
                                  onAttachChart, onRemoveChart, onSaveStop,
                                  filters = [], onSaveView, onDeleteView, journalName = "",
-                                 mistake = "", missing = "", edge = null, onClearFilter,
+                                 mistake = "", missing = "", edge = null, period = null, onClearFilter,
                                  onAcknowledgeDuplicate, say }) {
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
@@ -410,6 +411,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
   const missingField = SETUP_FIELDS.find((f) => f.key === missing)
     || (missing === "stop" ? NO_STOP_FIELD : null);
   const edgeDesc = useMemo(() => (edge ? describeEdgeFilter(edge) : null), [edge]);
+  const periodDesc = useMemo(() => (period ? describePeriodFilter(period) : null), [period]);
 
   /* Switching tabs mid-edit would leave an editor open on a row that is no
      longer on screen, and its state pointing at a trade nobody can see. */
@@ -461,6 +463,13 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         && matchesEdgeFilter({ ...t, ...sectorOf(t.symbol), mcap: capOf(t.symbol, t.entry_date),
                                breadthBand: breadth.bandAt(t.entry_date) }, edge));
     }
+    /*
+      Arrives from a row of "Performance by period". NOT closed-only, unlike
+      the edge rows: by exit the row counts every position that sold
+      something in the period, part-sold ones included, and by entry it
+      counts everything entered. inPeriod is the table's own rule.
+    */
+    if (period) r = r.filter((t) => inPeriod(t, period));
     /* isOpen, not status === "open" — a part-sold position is open, and
        testing the string alone dropped it out of BOTH tabs. See positions.js. */
     if (filter === "open") r = r.filter(isOpen);
@@ -498,7 +507,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         return ((isFinite(av) ? av : -1e12) - (isFinite(bv) ? bv : -1e12)) * sort.dir;
       return String(av || "").localeCompare(String(bv || "")) * sort.dir;
     });
-  }, [all, mistake, missingField, edge, filter, view, q, sort, sectorOf, capOf, breadth]);
+  }, [all, mistake, missingField, edge, period, filter, view, q, sort, sectorOf, capOf, breadth]);
 
   // Resolved by id against the filtered list, not held as an object: change
   // the filter or the sort while it's open and the panel follows the row,
@@ -533,10 +542,11 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
     } else if (mistake) parts.push(`tagged ${mistake}`);
     else if (missingField) parts.push(`missing ${missingField.label}`);
     else if (edgeDesc) parts.push(`${edgeDesc.label} ${edgeDesc.value}`);
+    else if (periodDesc) parts.push(`${periodDesc.verb.toLowerCase()} ${periodDesc.value}`);
     else if (filter !== "all") parts.push(filter === "nostop" ? "no stop" : filter);
     if (q.trim()) parts.push(`matching ${q.trim()}`);
     return parts.join(" ") || "all trades";
-  }, [view, mistake, missingField, edgeDesc, filter, q]);
+  }, [view, mistake, missingField, edgeDesc, periodDesc, filter, q]);
 
   /**
    * HOW MUCH OF WHAT IS ON SCREEN ACTUALLY LANDED IN THE WINDOW.
@@ -658,6 +668,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
      table, the mistakes section for a mistake. */
   const backTo = edge?.dim ? `/analysis/edge?dim=${encodeURIComponent(edge.dim)}`
     : mistake ? "/analysis/edge#mistakes"
+    : period ? periodBackHref(period)
     : null;
 
   return (
@@ -692,7 +703,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
           </button>
         </div>
       )}
-      {(mistake || missingField || edgeDesc) && (
+      {(mistake || missingField || edgeDesc || periodDesc) && (
         <div className="tr-chip">
           <span>
             {mistake
@@ -702,7 +713,12 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
               /* The band label is the row's own string, carried in the URL and
                  printed verbatim — so this can never describe a slightly
                  different slice than the row that sent you here. */
-              : <>Closed trades where <b>{edgeDesc.label}</b> is <b>{edgeDesc.value}</b></>}
+              : edgeDesc
+              ? <>Closed trades where <b>{edgeDesc.label}</b> is <b>{edgeDesc.value}</b></>
+              /* The period is the row's own label, compared and never parsed. */
+              : period.basis === "entry"
+              ? <>Trades <b>entered in {periodDesc.value}</b> — open ones too; the Closed tab narrows it</>
+              : <>Positions that <b>sold in {periodDesc.value}</b> — a sale split across two periods is in both</>}
           </span>
           <span className="tr-chip-n">{rows.length} of {all.length}</span>
           {/* Back to the analysis that sent you here, on the same cut — one
