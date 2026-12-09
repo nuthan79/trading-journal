@@ -1,5 +1,5 @@
 {
- "built": "2026-12-05",
+ "built": "2026-12-09",
  "renames": {
   "BSE:ABCOTS": {
    "to": "ABCIND",
@@ -113,6 +113,10 @@
    "to": "MONTEIL",
    "since": "2026-11-28"
   },
+  "NSE:MAHSCOOTER": {
+   "to": "BAJAJNIV",
+   "since": "2026-12-09"
+  },
   "NSE:MANBRO": {
    "to": "KDGREEN",
    "since": "2026-10-28"
@@ -120,6 +124,10 @@
   "NSE:NOVARTIND": {
    "to": "EVONILE",
    "since": "2026-11-23"
+  },
+  "NSE:ROML": {
+   "to": "RAJCC",
+   "since": "2026-12-09"
   },
   "NSE:SANGINITA": {
    "to": "AGASTYAEN",
