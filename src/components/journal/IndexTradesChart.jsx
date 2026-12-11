@@ -123,9 +123,16 @@ export default function IndexTradesChart({ trades = [], index, indexLabel = "the
         height,
         layout: { background: { color: card }, textColor: ink3, fontSize: 11, attributionLogo: false },
         grid: { vertLines: { color: rule }, horzLines: { color: rule } },
-        rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.1, bottom: 0.08 } },
+        /* Headroom for the stack above a busy day — an exit arrow and its G/L
+           per sale, several sales deep — which ran off the top at 0.1. */
+        rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.24, bottom: 0.08 } },
         timeScale: { borderColor: grid },
         crosshair: { mode: 0 },
+        /* The wheel scrolls the PAGE. Left to the chart it swallowed every
+           scroll that passed over it; dragging still pans, the range buttons
+           set the window. */
+        handleScroll: { mouseWheel: false, pressedMouseMove: true },
+        handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
       });
       const candles = chart.addSeries(CandlestickSeries, {
         upColor: long, downColor: short, borderUpColor: long, borderDownColor: short,
