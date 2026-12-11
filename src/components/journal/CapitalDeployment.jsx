@@ -8,6 +8,7 @@ import { money, pct, signedPct, dmy } from "@/lib/format";
 import Money from "@/components/Money";
 import { annualisedReturn, returnQuality, indexReturn } from "@/lib/calc";
 import { apiFetch } from "@/lib/db";
+import IndexTradesChart from "./IndexTradesChart";
 
 /**
  * Capital deployment — how much of the account was in the market, and when.
@@ -246,6 +247,15 @@ export default function CapitalDeployment({ all = [], accountSize = 0, flows = [
      a US one. Defaulting to a fixed id left a US book asking the chart for an
      Indian index and drawing nothing. */
   const [index, setIndex] = useState(() => indexChoices(activeRegion())[0]?.id || "none");
+  /* Two views of one panel, sharing the benchmark selector above. Deployment
+     is the default and owns the tiles and the caption; Trades on index draws
+     the book's buys and sells on that same benchmark. "None" means nothing to
+     the second view, so it falls back to the book's small-cap index — the
+     last of its benchmarks — and None waits, disabled, until you come back. */
+  const [view, setView] = useState("deploy");
+  const onTrades = view === "trades";
+  const chartIndex = index !== "none" ? index
+    : indexChoices(activeRegion()).filter((c) => c.id !== "none").at(-1)?.id;
   // Opens on a year of bars. "All" is the honest default for a short record
   // and a picket fence for a long one, and the long one is the case that
   // actually needs help.
@@ -455,21 +465,42 @@ export default function CapitalDeployment({ all = [], accountSize = 0, flows = [
       <div className={`${CAP_MONEY}-head`}>
         <div>
           <div className="eyebrow">Capital deployment</div>
+          {onTrades ? (
+            <div className={`${CAP_MONEY}-sub`}>
+              Every buy and sell in the book, drawn on the index it trades against.
+            </div>
+          ) : (
           <div className={`${CAP_MONEY}-sub`}>
             How much of the account was committed on each day, at cost. Measured
             against the capital that existed at the time — not today&rsquo;s balance —
             so an early month isn&rsquo;t marked down for money that hadn&rsquo;t arrived yet.
           </div>
+          )}
         </div>
-        <div className="seg">
-          {indexChoices(activeRegion()).map((c) => (
-            <button key={c.id} data-on={index === c.id ? 1 : 0} onClick={() => setIndex(c.id)}>
-              {c.label}
-            </button>
-          ))}
+        <div className={`${CAP_MONEY}-range`}>
+          <div className="seg">
+            <button data-on={onTrades ? 0 : 1} onClick={() => setView("deploy")}>Deployment</button>
+            <button data-on={onTrades ? 1 : 0} onClick={() => setView("trades")}>Trades on index</button>
+          </div>
+          {/* ONE selector for both views. */}
+          <div className="seg">
+            {indexChoices(activeRegion()).map((c) => (
+              <button key={c.id} data-on={(onTrades ? chartIndex : index) === c.id ? 1 : 0}
+                      disabled={onTrades && c.id === "none"}
+                      onClick={() => setIndex(c.id)}>
+                {c.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
+      {onTrades ? (
+        <div className="card" style={{ padding: "10px 4px 4px" }}>
+          <IndexTradesChart trades={all} index={chartIndex}
+                            indexLabel={indexChoices(activeRegion()).find((c) => c.id === chartIndex)?.label} />
+        </div>
+      ) : (<>
       <div className={`${CAP_MONEY}-tiles`}>
         <Stat label="Most committed" value={<Money v={S.peak.deployed} />}
               sub={`${pct(S.peak.pct, 0)} of capital · ${dmy(S.peak.d)} · ${S.peak.count} position${S.peak.count === 1 ? "" : "s"}`} />
@@ -647,6 +678,7 @@ export default function CapitalDeployment({ all = [], accountSize = 0, flows = [
           )}
         </div>
       </div>
+      </>)}
 
       {/* The shape of the book rather than the size of it — how many names,
           how big each one, where it stands today. Sits here rather than beside
@@ -863,6 +895,7 @@ export default function CapitalDeployment({ all = [], accountSize = 0, flows = [
           background: linear-gradient(90deg, #DCEAE6, #98C5BA, #539F8F, #0F7A63);
         }
         .${CAP_MONEY}-range { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+        .${CAP_MONEY}-range .seg button:disabled { opacity: 0.4; cursor: default; }
         .${CAP_MONEY}-dates { display: inline-flex; gap: 6px; align-items: center; font-size: 11.5px; }
         .${CAP_MONEY}-dates .in { width: auto; padding: 5px 7px; font-size: 12px; }
         .${CAP_MONEY}-empty-win {

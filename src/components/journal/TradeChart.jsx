@@ -39,9 +39,11 @@ import { overlays, hasBars } from "@/lib/candles";
 /* Loaded once for the whole wall, not once per chart. Twenty-four charts
    mounting together would otherwise fire twenty-four dynamic imports; they
    resolve to the same module, but the promise is cached here so the first
-   paint does not wait on twenty-three redundant resolutions. */
+   paint does not wait on twenty-three redundant resolutions. Exported so
+   the Trades-on-index chart shares this one promise rather than adding a
+   second import of the same ~190KB. */
 let libPromise = null;
-const lib = () => (libPromise ||= import("lightweight-charts"));
+export const lib = () => (libPromise ||= import("lightweight-charts"));
 
 const CSS = (name, fallback) => {
   if (typeof window === "undefined") return fallback;

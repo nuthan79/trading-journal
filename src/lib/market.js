@@ -49,7 +49,8 @@ export const REGIME_LABEL_FOR = { NIFTY500: "NIFTY 500", SP500: "S&P 500" };
 const HOSTS = YAHOO_HOSTS;
 
 
-/** Daily closes for an index. Same unauthenticated endpoint as the quotes. */
+/** Daily candles for an index — { date, close, open, high, low }. Same
+    unauthenticated endpoint as the quotes. */
 export async function fetchIndexHistory(ticker = INDEX_TICKERS.NIFTY500, range = "3y") {
   let lastErr;
   for (const host of HOSTS) {
@@ -62,14 +63,24 @@ export async function fetchIndexHistory(ticker = INDEX_TICKERS.NIFTY500, range =
 
       const r = (await res.json())?.chart?.result?.[0];
       const stamps = r?.timestamp || [];
-      const closes = r?.indicators?.quote?.[0]?.close || [];
+      const q = r?.indicators?.quote?.[0] || {};
+      const closes = q.close || [];
       if (!stamps.length) throw new Error("no candles returned");
 
+      /* Open, high and low come in the same object as the close and were
+         thrown away until the Trades-on-index chart needed candles. ADDED,
+         never in place of anything: every caller reads `date` and `close`,
+         and those are exactly what they were. A missing leg falls back to the
+         close, so a candle is never drawn from a null. */
+      const leg = (arr, i, c) => (arr?.[i] == null ? c : arr[i]);
       const rows = [];
       for (let i = 0; i < stamps.length; i++) {
         const c = closes[i];
         if (c == null) continue;                    // holidays come back null
-        rows.push({ date: new Date(stamps[i] * 1000).toISOString().slice(0, 10), close: c });
+        rows.push({
+          date: new Date(stamps[i] * 1000).toISOString().slice(0, 10), close: c,
+          open: leg(q.open, i, c), high: leg(q.high, i, c), low: leg(q.low, i, c),
+        });
       }
       return rows;
     } catch (err) { lastErr = err; }
