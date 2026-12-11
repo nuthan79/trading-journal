@@ -134,4 +134,8 @@ test("trades view hides the deployment tiles and caption; the selector is shared
   /* One chart across the book: zoom and pan are left on, unlike the wall. */
   ok(!/handleScroll|handleScale/.test(chart), "zoom and pan at the library defaults");
   ok(/crosshair: \{ mode: 0 \}/.test(chart), "free crosshair, as TradeChart");
+  /* Fast dashed, slow solid — the stroke carries it, not the colour. */
+  ok(/line\(emaSeries\(closes, 9\), brass, 2\)/.test(chart), "9 EMA dashed, brass");
+  ok(/line\(smaSeries\(closes, 20\), long\)/.test(chart), "20 SMA solid, long");
+  ok(/\$\{P\}-ema \{ border-top-style: dashed/.test(chart), "the legend shows the dash too");
 });

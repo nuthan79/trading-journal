@@ -114,10 +114,10 @@ export default function IndexTradesChart({ trades = [], index, indexLabel = "the
       catch { if (!dead) setLibErr("The chart library did not load."); return; }
       if (dead || !box.current) return;
       const { createChart, CandlestickSeries, LineSeries, createSeriesMarkers } = mod;
-      const ink2 = CSS("--ink2", "#4A5A56"), ink3 = CSS("--ink3", "#7C8B87");
+      const ink3 = CSS("--ink3", "#7C8B87");
       const grid = CSS("--grid", "#CFD8D4"), rule = CSS("--rule", "#DCE3E0");
       const long = CSS("--long", "#0F7A63"), short = CSS("--short", "#A83E27");
-      const card = CSS("--card", "#FBFCFB"), violet = CSS("--violet", "#6A4C9C");
+      const card = CSS("--card", "#FBFCFB"), brass = CSS("--brass", "#B8862F");
 
       chart = createChart(box.current, {
         height,
@@ -142,13 +142,17 @@ export default function IndexTradesChart({ trades = [], index, indexLabel = "the
         open: b.open ?? b.close, high: b.high ?? b.close, low: b.low ?? b.close, close: b.close })));
 
       const closes = bars.map((b) => b.close);
-      const line = (vals, color, title) => {
-        const s = chart.addSeries(LineSeries, { color, lineWidth: 1, priceLineVisible: false,
-          lastValueVisible: false, crosshairMarkerVisible: false, title });
+      /* The fast line is DASHED and the slow one solid — the stroke, not the
+         colour, is what tells them apart, so the pair still reads to anyone
+         who cannot separate brass from green. */
+      const line = (vals, color, lineStyle) => {
+        const s = chart.addSeries(LineSeries, { color, lineWidth: 1.5, priceLineVisible: false,
+          lastValueVisible: false, crosshairMarkerVisible: false,
+          ...(lineStyle != null ? { lineStyle } : {}) });
         s.setData(vals.map((v, i) => (v == null ? null : { time: bars[i].date, value: v })).filter(Boolean));
       };
-      line(emaSeries(closes, 9), ink2, "");
-      line(smaSeries(closes, 20), violet, "");
+      line(emaSeries(closes, 9), brass, 2);       // 2 = LineStyle.Dashed
+      line(smaSeries(closes, 20), long);
 
       const markers = createSeriesMarkers(candles, []);
       api.current = { chart, candles, markers };
@@ -312,9 +316,9 @@ export default function IndexTradesChart({ trades = [], index, indexLabel = "the
         .${P}-sw-full { border-top: 7px solid var(--short); }
         .${P}-legend { display: flex; gap: 14px; font-size: 11px; color: var(--ink2); margin-bottom: 6px; }
         .${P}-legend span { display: inline-flex; align-items: center; gap: 5px; }
-        .${P}-ln { width: 12px; height: 2px; display: inline-block; border-radius: 1px; }
-        .${P}-ema { background: var(--ink2); }
-        .${P}-sma { background: var(--violet); }
+        .${P}-ln { width: 16px; height: 0; display: inline-block; border-top: 2px solid; }
+        .${P}-ema { border-top-style: dashed; border-color: var(--brass); }
+        .${P}-sma { border-color: var(--long); }
         .${P}-dim { color: var(--ink3); }
         .${P}-plot { position: relative; }
         .${P}-box { width: 100%; border: 1px solid var(--rule); border-radius: 2px;
