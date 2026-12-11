@@ -128,11 +128,11 @@ export default function IndexTradesChart({ trades = [], index, indexLabel = "the
         rightPriceScale: { borderColor: grid, scaleMargins: { top: 0.24, bottom: 0.08 } },
         timeScale: { borderColor: grid },
         crosshair: { mode: 0 },
-        /* The wheel scrolls the PAGE. Left to the chart it swallowed every
-           scroll that passed over it; dragging still pans, the range buttons
-           set the window. */
-        handleScroll: { mouseWheel: false, pressedMouseMove: true },
-        handleScale: { mouseWheel: false, pinch: true, axisPressedMouseMove: true },
+        /* Zoom and pan stay at the library's defaults — wheel or pinch to
+           zoom, drag to pan. TradeChart turns both off because twenty-four
+           thumbnails must stay comparable; this is one chart across the whole
+           book and exploring it is the point. The range buttons set the
+           window, and zoom and pan explore from there. */
       });
       const candles = chart.addSeries(CandlestickSeries, {
         upColor: long, downColor: short, borderUpColor: long, borderDownColor: short,

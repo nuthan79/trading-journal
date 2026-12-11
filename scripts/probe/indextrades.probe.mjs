@@ -131,4 +131,7 @@ test("trades view hides the deployment tiles and caption; the selector is shared
   ok(!/import\("lightweight-charts"\)/.test(chart));
   ok(/capOf\(e\.trade\.symbol, e\.trade\.entry_date\)/.test(chart), "market cap by entry date");
   ok(/second account/.test(chart), "the pyramid hover says it may be another account");
+  /* One chart across the book: zoom and pan are left on, unlike the wall. */
+  ok(!/handleScroll|handleScale/.test(chart), "zoom and pan at the library defaults");
+  ok(/crosshair: \{ mode: 0 \}/.test(chart), "free crosshair, as TradeChart");
 });
