@@ -6,6 +6,7 @@ import { dimensionRows, DIMENSIONS, labelOf, maxAbsTotalR, isThin, thinAt, NOT_R
 import { useSectors } from "@/lib/sectors";
 import { useMarketCap } from "@/lib/marketCap";
 import { useBreadth } from "@/lib/breadth";
+import { useIndexTrend } from "@/lib/indexTrend";
 import { SHOW_MARKET_BREADTH } from "@/lib/flags";
 import { mistakeCost, outcomeTagCounts } from "@/lib/analysis";
 import { givebackBook, givebackByTag, postExitNeeded, exitVerdict } from "@/lib/giveback";
@@ -96,10 +97,14 @@ export default function Edge({ closed: rawClosed = [], accountSize, dimFromUrl =
   /* And how broad the market was the evening before — the last close a
      trader could have read before buying. */
   const breadth = useBreadth(SHOW_MARKET_BREADTH);
+  /* And where the small-cap index stood against its 20-day average, also at
+     the close before — India only; the hook answers null elsewhere. */
+  const trend = useIndexTrend(true);
   const closed = useMemo(
     () => rawClosed.map((t) => ({ ...t, ...sectorOf(t.symbol), mcap: capOf(t.symbol, t.entry_date),
-                                  breadthBand: breadth.bandAt(t.entry_date) })),
-    [rawClosed, sectorOf, capOf, breadth],
+                                  breadthBand: breadth.bandAt(t.entry_date),
+                                  idx20: trend.distanceAt(t.entry_date) })),
+    [rawClosed, sectorOf, capOf, breadth, trend],
   );
   /* The rupee range behind a market-cap row, from that row's own trades. */
   const mcapRange = (label) => capOf.rangeFor(label, closed.filter((t) => t.mcap === label));

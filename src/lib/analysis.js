@@ -2314,6 +2314,78 @@ function duplicatePositions(all) {
 /** Below this the figures describe a handful of trades rather than a habit. */
 const MIN_MEASURED = 15;
 
+/* ==================================================================== */
+/*  The index against its 20-day average, at entry                      */
+/* ==================================================================== */
+
+/**
+ * WRITTEN FOR THIS CARD, NOT BORROWED FROM THE EXIT ONE. That card's CONFOUND
+ * is about trades sorting themselves by how they ended. This one is about the
+ * question itself: the split was suggested by looking at these trades, and is
+ * then scored on the same trades. Something found in a sample will almost
+ * always show up when that sample is measured, so the measurement proves
+ * nothing until newer trades repeat it.
+ */
+const IN_SAMPLE =
+  ` This split was noticed by looking at these same trades and is measured on them, so it is ` +
+  `not evidence of anything: a pattern found in a set of trades nearly always shows up when ` +
+  `that set is scored. It is worth acting on only if it holds on trades you take after today.`;
+
+const LEDE_INDEX_TREND =
+  "Every closed trade with a recorded stop, split by whether the Nifty Smallcap 250 closed " +
+  "above or below its own 20-day average the evening before you bought.";
+
+/**
+ * Entries with the index above its 20-day average against entries at or
+ * below it — `t.idx20`, laid on by the screen (lib/indexTrend.js), from the
+ * close BEFORE the entry.
+ *
+ * An OBSERVATION and always "watch": no rule, no threshold, no "buy only
+ * when". Nothing measured on the trades that suggested the question can
+ * carry one — see IN_SAMPLE. Recorded stops only, like every R statistic
+ * here, and silent unless BOTH sides clear MIN_MEASURED.
+ */
+function indexTrendSplit(closed) {
+  const scored = closed.filter((t) => t.idx20 != null && isFinite(t.idx20)
+    && isFinite(t.r) && hasRealStop(t));
+  const above = scored.filter((t) => t.idx20 > 0);
+  const below = scored.filter((t) => t.idx20 <= 0);
+  if (above.length < MIN_MEASURED || below.length < MIN_MEASURED) return null;
+
+  const side = (ts) => ({
+    n: ts.length,
+    exp: +mean(ts.map((t) => t.r)).toFixed(2),
+    win: Math.round((ts.filter((t) => t.r > 0).length / ts.length) * 100),
+  });
+  const a = side(above), b = side(below);
+  const minus = (v) => String(v).replace("-", "−");
+
+  return F("watch", "index-trend",
+    "Where the index stood when you bought",
+    `Entries taken with the Nifty Smallcap 250 above its 20-day average averaged ` +
+    `${minus(a.exp)}R across ${a.n} trades, ${a.win}% of them winners; entries taken with it at ` +
+    `or below averaged ${minus(b.exp)}R across ${b.n}, ${b.win}% winners.` + IN_SAMPLE,
+    { aboveTrades: a.n, aboveExpectancyR: a.exp, aboveWinRatePct: a.win,
+      belowTrades: b.n, belowExpectancyR: b.exp, belowWinRatePct: b.win },
+    { magnitude: Math.abs(a.exp - b.exp),
+      lede: LEDE_INDEX_TREND,
+      figures: [
+        { value: `${minus(a.exp)}R`, label: `above its average · ${a.n} trades` },
+        { value: `${minus(b.exp)}R`, label: `at or below · ${b.n} trades` },
+      ],
+      chart: {
+        type: "bars", unit: "R",
+        rows: [
+          { label: "Index above its 20 SMA", value: a.exp, n: a.n, sub: `${a.win}% won` },
+          { label: "At or below", value: b.exp, n: b.n, sub: `${b.win}% won` },
+        ],
+        axisNote: "average return per trade, by where the small-cap index closed against its 20-day average the evening before entry",
+      },
+      verdict: "An observation about these trades, not a rule. Edge has the same split in finer " +
+               "bands under Index vs its 20 SMA at entry; watch whether trades taken from here " +
+               "on keep the same shape." });
+}
+
 const measured = (closed) =>
   closed.filter((t) => t.path_to && isFinite(t.mfe_r) && isFinite(t.r));
 
@@ -2967,6 +3039,10 @@ export function reviewFindings(
    * "worsening concentration" in every book on earth.
    */
   push(returnConcentration(closed));
+  /* Not windowed either: the recent window is the same trades again, and
+     scoring a question twice on the data that suggested it is the very
+     thing IN_SAMPLE warns about. */
+  push(indexTrendSplit(closed));
   /**
    * Written months ago in positions.js and never called by anything.
    *

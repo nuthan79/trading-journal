@@ -118,7 +118,9 @@ test("screens lay breadth on by entry date, and the live seam stays shut", () =>
   ok(/breadthBand: breadth\.bandAt\(t\.entry_date\)/.test(read("src/components/journal/Edge.jsx")), "What works");
   const trades = read("src/components/journal/Trades.jsx");
   ok(/useBreadth\(SHOW_MARKET_BREADTH && edge\?\.dim === "breadth"\)/.test(trades), "Trades fetches only for a breadth row");
-  ok(/breadthBand: breadth\.bandAt\(t\.entry_date\) \}, edge\)/.test(trades), "and tests the same band");
+  /* Other laid-on fields may follow it (idx20 does); what matters is that the
+     band reaches the membership test. */
+  ok(/breadthBand: breadth\.bandAt\(t\.entry_date\),?[^}]*\}, edge\)/.test(trades), "and tests the same band");
   ok(/export const SHOW_LIVE_BREADTH = false;/.test(read("src/lib/flags.js")), "no live feed yet");
   ok(/if \(!SHOW_LIVE_BREADTH\) return null;/.test(read("src/lib/breadth.js")));
 });

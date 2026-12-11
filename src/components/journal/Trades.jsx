@@ -13,6 +13,7 @@ import { useColumnPrefs } from "@/lib/useColumnPrefs";
 import { useSectors } from "@/lib/sectors";
 import { useMarketCap, hasMarketCaps } from "@/lib/marketCap";
 import { useBreadth } from "@/lib/breadth";
+import { useIndexTrend } from "@/lib/indexTrend";
 import ColumnPicker from "./ColumnPicker";
 import Money from "@/components/Money";
 import { downloadCsv } from "@/lib/csv";
@@ -170,6 +171,8 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
   const capOf = useMarketCap(show("mcap") || edge?.dim === "mcap");
   /* Only for a row clicked on Breadth at entry — there is no column. */
   const breadth = useBreadth(SHOW_MARKET_BREADTH && edge?.dim === "breadth");
+  /* Likewise for a row clicked on Index vs its 20 SMA at entry. */
+  const trend = useIndexTrend(edge?.dim === "idx20");
   const leadSpan = BEFORE_PNL.filter(show).length;
   const trailSpan = AFTER_COSTS.filter(show).length + 1;   // + the edit/delete column
 
@@ -459,7 +462,8 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
          with trades in it. */
       r = r.filter((t) => t.status === "closed"
         && matchesEdgeFilter({ ...t, ...sectorOf(t.symbol), mcap: capOf(t.symbol, t.entry_date),
-                               breadthBand: breadth.bandAt(t.entry_date) }, edge));
+                               breadthBand: breadth.bandAt(t.entry_date),
+                               idx20: trend.distanceAt(t.entry_date) }, edge));
     }
     /* isOpen, not status === "open" — a part-sold position is open, and
        testing the string alone dropped it out of BOTH tabs. See positions.js. */
@@ -498,7 +502,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         return ((isFinite(av) ? av : -1e12) - (isFinite(bv) ? bv : -1e12)) * sort.dir;
       return String(av || "").localeCompare(String(bv || "")) * sort.dir;
     });
-  }, [all, mistake, missingField, edge, filter, view, q, sort, sectorOf, capOf, breadth]);
+  }, [all, mistake, missingField, edge, filter, view, q, sort, sectorOf, capOf, breadth, trend]);
 
   // Resolved by id against the filtered list, not held as an object: change
   // the filter or the sort while it's open and the panel follows the row,

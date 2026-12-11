@@ -59,7 +59,10 @@ function useIndexCandles(index, firstDay) {
     setState((s) => ({ ...s, loading: true, error: null }));
     /* Enough history to cover "All" plus the twenty sessions the 20 SMA needs
        before its first point; one request per index, sliced by the buttons. */
-    const range = rangeCovering(firstDay || "2000-01-01", Date.now() + 40 * 86_400_000);
+    /* Capped at 10y: past it rangeCovering says "max", and Yahoo answers
+       max with MONTHLY bars — candles a month wide under a daily EMA. */
+    const wanted = rangeCovering(firstDay || "2000-01-01", Date.now() + 40 * 86_400_000);
+    const range = wanted === "max" ? "10y" : wanted;
     apiFetch(`/api/market?index=${key}&range=${range}`)
       .then((r) => r.json())
       .then((d) => {

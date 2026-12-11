@@ -88,7 +88,7 @@ export async function fetchIndexHistory(ticker = INDEX_TICKERS.NIFTY500, range =
   throw new Error(`${ticker}: ${lastErr?.message || "unavailable"}`);
 }
 
-function sma(values, period, i) {
+export function sma(values, period, i) {
   if (i < period - 1) return null;
   let s = 0;
   for (let k = i - period + 1; k <= i; k++) s += values[k];

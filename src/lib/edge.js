@@ -462,6 +462,24 @@ export const DIMENSIONS = [
     showIf: (closed) => SHOW_MARKET_BREADTH && closed.some((t) => t.breadthBand) },
 
   /*
+   * THE INDEX AGAINST ITS OWN 20-DAY AVERAGE, at the close before you bought
+   * (lib/indexTrend.js says why the close before and not that day's). The
+   * Nifty Smallcap 250, laid on by the screen like breadth. Banded
+   * adaptively: no "2% above" line drawn by eye — the quantile cuts put the
+   * edges where the book has the trades to support them.
+   *
+   * India only — Smallcap 250 is not a US index. Russell 2000 is the obvious
+   * counterpart when someone wants this for a US book.
+   *
+   * NaN, never null, for a trade with no reading: global isFinite(null) is
+   * true, so a null would be banded as 0% instead of Not recorded.
+   */
+  { id: "idx20", label: "Index vs its 20 SMA at entry", continuous: true, unit: "%", dp: 1,
+    value: (t) => (t.idx20 == null ? NaN : t.idx20),
+    hint: "How far the Nifty Smallcap 250 closed above (+) or below (−) its 20-day average, at the close before you bought.",
+    showIf: (closed) => activeRegion() === "IN" && closed.some((t) => t.idx20 != null) },
+
+  /*
    * TWO MONTHS, TWO QUESTIONS. Closed asks when the result arrived; taken asks
    * when the decision was made — "did the months I was busiest have good
    * setups" is about the second, and closing dates scatter a busy month's

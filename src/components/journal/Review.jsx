@@ -10,6 +10,7 @@ import { track } from "@/lib/db";
 import { level } from "@/components/MarketStrip";
 import { reviewFindings, reviewThesis, recentBook } from "@/lib/analysis";
 import { regimeIndex, REGIME_LABEL } from "@/lib/market";
+import { useIndexTrend } from "@/lib/indexTrend";
 import { signedPct, money } from "@/lib/format";
 import Money from "@/components/Money";
 import Link from "next/link";
@@ -1325,9 +1326,18 @@ export default function Review({ closed, stats, all, diary, onMeasured }) {
     [market.classified]
   );
 
+  /* Where the small-cap index stood against its 20-day average at the close
+     before each entry, for the index-trend finding. India only; null
+     elsewhere, and the finding stays silent. */
+  const trend = useIndexTrend(true);
+  const scored = useMemo(
+    () => (trend.series ? closed.map((t) => ({ ...t, idx20: trend.distanceAt(t.entry_date) })) : closed),
+    [closed, trend]
+  );
+
   const result = useMemo(
-    () => reviewFindings(closed, { regimes, stats, all, diary }),
-    [closed, regimes, stats, all, diary]
+    () => reviewFindings(scored, { regimes, stats, all, diary }),
+    [scored, regimes, stats, all, diary]
   );
 
   /* A finding that only reports something not yet recorded — "not enough
