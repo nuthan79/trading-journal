@@ -220,6 +220,8 @@ export async function measurePaths(trades, onProgress, opts = {}) {
           mfe_days: p.daysToMfe,
           became_free_on: p.becameFreeOn,
           is_power: p.isPower,
+          /* pending / stalled / stirred — see STALL_STATES in path.js. */
+          stall_state: p.stall,
           gapped_breakeven: p.gappedThroughBreakeven,
           /* The last session actually read. On a closed trade this is the
              exit; it is also the flag that says "measured" at all. */

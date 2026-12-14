@@ -1,5 +1,6 @@
 import { test, eq, ok } from "./harness.mjs";
-import { tradePath, pathOutcomes, FREE_AT_R, POWER_R, POWER_DAYS } from "@/lib/path";
+import { tradePath, pathOutcomes, FREE_AT_R, POWER_R, POWER_DAYS, STALL_SESSIONS, STALL_BAND_R } from "@/lib/path";
+import { readFileSync } from "node:fs";
 
 /* Entry 100, stop 90 — 1R is ten points. Sessions skip a weekend on purpose,
    so anything counting calendar days instead of bars gets it wrong. */
@@ -84,4 +85,93 @@ test("never acked means no verdict either way", () => {
   const o = pathOutcomes(t, p);
   eq(o.brokeAcked, false, "the app suggested it; they never said they did it");
   eq(o.roundTripped, true, `reached ${FREE_AT_R}R and finished at or below entry`);
+});
+
+/* ---- no move: fifteen sessions inside ±1R ------------------------------ */
+
+/* Weekday sessions from Mon 5 Jan 2026, as many as asked; an OPEN position
+   entered the Friday before, so session one is the first bar. Entry 100,
+   stop 90 — 1R is ten points, so ±1R is 110 / 90 on the close. Highs and
+   lows sit one point either side unless a spike is asked for. */
+const sessions = (n) => {
+  const out = [];
+  for (let d = new Date(Date.UTC(2026, 0, 5)); out.length < n; d.setUTCDate(d.getUTCDate() + 1)) {
+    const wd = d.getUTCDay();
+    if (wd !== 0 && wd !== 6) out.push(d.toISOString().slice(0, 10));
+  }
+  return out;
+};
+const openT = (o = {}) => T({ entry_date: "2026-01-02", exit_date: null, ...o });
+const run = (closes, spike = {}) => {
+  const ds = sessions(closes.length);
+  return closes.map((c, i) => ({ d: ds[i], o: c, c, h: spike[i + 1]?.h ?? c + 1, l: spike[i + 1]?.l ?? c - 1 }));
+};
+const flat = (n, c = 103) => Array(n).fill(c);
+
+test("closes inside ±1R for fifteen sessions: stalled", () => {
+  eq(STALL_SESSIONS, 15); eq(STALL_BAND_R, 1);
+  const p = tradePath(openT(), run(flat(20)));
+  eq(p.stall, "stalled");
+  eq(p.stallComplete, true);
+  eq(p.stallStirred, false);
+  eq(p.stallSessions, 15);
+});
+
+test("a close at +1R on session 14 clears it", () => {
+  const c = flat(20); c[13] = 110;
+  eq(tradePath(openT(), run(c)).stall, "stirred");
+});
+
+test("a close at −1R on session 3 is NOT this flag — that is the stop problem", () => {
+  const c = flat(20); c[2] = 90;
+  const p = tradePath(openT(), run(c));
+  eq(p.stall, "stirred");
+  eq(p.stallStirred, true);
+});
+
+test("touching +1R intraday without closing there is still no move — closes, not highs", () => {
+  const p = tradePath(openT(), run(flat(20), { 6: { h: 114 }, 9: { l: 86 } }));
+  ok(p.mfeIntradayR >= 1.4, "the fixture really does spike past +1R intraday");
+  ok(p.maeIntradayR <= -1.4, "and past −1R");
+  eq(p.stall, "stalled");
+});
+
+test("eight sessions in is pending — neither flagged nor cleared", () => {
+  const p = tradePath(openT(), run(flat(8)));
+  eq(p.stall, "pending");
+  eq(p.stallComplete, false);
+  eq(p.stallStirred, false);
+  eq(p.stallSessions, 8);
+  ok(p.stall !== "stalled" && p.stall !== "stirred", "a third state, not a false");
+});
+
+test("+1R on session 30 does not count: the window is the first fifteen", () => {
+  const c = flat(35); c[29] = 115;
+  const p = tradePath(openT(), run(c));
+  ok(p.mfeR >= 1.5, "it did get there, later");
+  eq(p.stall, "stalled");
+});
+
+test("Holdings reads the constants and says where fifteen came from", () => {
+  const src = readFileSync(new URL("../../src/components/journal/Holdings.jsx", import.meta.url), "utf8");
+  const tag = src.slice(src.indexOf('className="ps-stall"'), src.indexOf("}>no move</span>"));
+  ok(tag.length > 0, "the tag is there");
+  ok(/\$\{STALL_SESSIONS\} sessions since entry/.test(tag), "the count is the constant");
+  ok(!/\b15\b/.test(tag), "no literal 15 in the tag");
+  ok(/came from[\s\S]*this book's own trades, so treat it as a prompt to look, not a rule\./.test(tag),
+     "the provenance sentence");
+  ok(/r\.stall_state === "stalled" && r\.status !== "closed"/.test(src), "open positions, stalled only");
+  ok(/--stall:/.test(readFileSync(new URL("../../src/app/globals.css", import.meta.url), "utf8")), "its own token");
+  ok(/tr\[data-stall="1"\] > td:first-child \{ box-shadow: inset 3px 0 0 var\(--stall\)/.test(src), "the 3px edge");
+});
+
+test("saving paths survives a database without stall_state (migration 059 not run)", () => {
+  /* db.js is stubbed in probes, so this reads its source. */
+  const db = readFileSync(new URL("../../src/lib/db.js", import.meta.url), "utf8");
+  const fn = db.slice(db.indexOf("export async function savePaths"), db.indexOf("/* -------------------------------- diary"));
+  ok(/\.\.\.\(stallColumn \? \{ stall_state: r\.stall_state \?\? null \} : \{\}\)/.test(fn), "sent only while known to exist");
+  ok(/missingStallColumn\(error\)\) \{\s*stallColumn = false;\s*return write\(r\);/.test(fn), "dropped and retried on refusal");
+  ok(/stall_state: "059_stall_state\.sql"/.test(db), "the hint names the file");
+  const m = readFileSync(new URL("../../src/lib/measure.js", import.meta.url), "utf8");
+  ok(/stall_state: p\.stall,/.test(m), "the measure pass writes it");
 });

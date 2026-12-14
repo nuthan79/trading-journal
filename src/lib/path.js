@@ -132,6 +132,31 @@ export function breakevenPrompt(t) {
 export const POWER_R = 3;
 export const POWER_DAYS = 5;
 
+/* The breakout that never went anywhere. Fifteen sessions in, a position
+   that has closed neither at +1R nor at −1R has not been given a verdict
+   by the market — it is capital on hold. The mirror of POWER above: that
+   one is the move that worked at once, this is the one that did nothing.
+   Sessions, not calendar days, for the reason POWER_DAYS gives. */
+export const STALL_SESSIONS = 15;
+export const STALL_BAND_R = 1;
+
+/**
+ * The three answers the stall check can give, kept as three. A position
+ * eight sessions old has not been judged — calling it "not stalled" would
+ * clear it, calling it "stalled" would accuse it, and a boolean has to do
+ * one or the other.
+ *
+ *   pending  fewer than STALL_SESSIONS seen and nothing outside ±1R yet
+ *   stalled  STALL_SESSIONS seen, every close inside ±1R — the flag
+ *   stirred  some close in the first STALL_SESSIONS reached +1R or −1R
+ *
+ * BOTH BOUNDS, ON PURPOSE. A position that closed at or below −1R and is
+ * still held has a different and worse problem — the stop was passed and
+ * nothing was done — which stop discipline reports. Dropping the lower
+ * bound would file that under this milder flag and hide it there.
+ */
+export const STALL_STATES = ["pending", "stalled", "stirred"];
+
 /**
  * @param t      a trade with entry_price, stop_loss (or stop), side, dates
  * @param bars   [{ d, o, h, l, c }] ascending, any range; filtered here
@@ -204,6 +229,14 @@ export function tradePath(t, bars) {
   const powerBar = window
     .slice(0, POWER_DAYS)
     .find((b) => rOf(b.c) >= POWER_R);
+  /* The mirror of power, over the first STALL_SESSIONS. CLOSES, never the
+     session's high or low: an intraday spike you could not have sold into
+     is not a move you had (giveback.js makes the same case), so a position
+     that only touched +1R during a day has still gone nowhere. */
+  const stallWindow = window.slice(0, STALL_SESSIONS);
+  const stirred = stallWindow.some((b) =>
+    rOf(b.c) >= STALL_BAND_R || rOf(b.c) <= -STALL_BAND_R);
+  const stallComplete = stallWindow.length >= STALL_SESSIONS;
 
   const finalR = num(t.r) != null ? num(t.r)
     : num(t.exit_price) != null ? rOf(t.exit_price)
@@ -267,6 +300,11 @@ export function tradePath(t, bars) {
     everFree: !!freeBar,
     isPower: !!powerBar,
     powerOn: powerBar ? powerBar.d : null,
+
+    stallSessions: stallWindow.length,
+    stallComplete,
+    stallStirred: stirred,
+    stall: stirred ? "stirred" : stallComplete ? "stalled" : "pending",
 
     finalR: finalR == null ? null : +finalR.toFixed(2),
     gappedThroughBreakeven,

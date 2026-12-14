@@ -14,6 +14,12 @@
      gains, rust for losses, brass for accents. Red and orange are not
      available at any saturation; they mean losing money here. */
   --violet:#6A4C9C;
+  /* A position that has gone nowhere — the "no move" edge on Holdings. A
+     finding, not missing data, so not --ink3. Blue, but bluer than the slate
+     #4C6B8A the note above rejected for reading as one more green beside
+     --long: hue ~220 against --long's ~165, muted so it sits under the P&L
+     figures in the same row rather than competing with them. */
+  --stall:#4A6FB0;
 }
 
 * { box-sizing: border-box; }

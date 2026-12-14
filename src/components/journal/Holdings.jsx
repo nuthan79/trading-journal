@@ -22,7 +22,7 @@ import { fyStartYear, fyLabel } from "@/lib/calc";
 import { bankedEvents } from "@/lib/positions";
 /* The same thresholds the measurement used, so a badge here and a finding on
    Review can never describe the same trade with two different numbers. */
-import { FREE_AT_R, POWER_R, POWER_DAYS, breakevenPrompt } from "@/lib/path";
+import { FREE_AT_R, POWER_R, POWER_DAYS, STALL_SESSIONS, STALL_BAND_R, breakevenPrompt } from "@/lib/path";
 import PositionDetail from "./PositionDetail";
 import OpenProfitAlert from "./OpenProfitAlert";
 import { LosingRunLine } from "./LosingRun";
@@ -1020,8 +1020,13 @@ export default function Holdings({
               // row so the flag turns hollow on the click rather than on the
               // reload that follows it.
               const ackd = !!r.breakeven_ack_at || acked.includes(r.id);
+              /* Gone nowhere: STALL_SESSIONS in, never closed at +1R nor at
+                 −1R (path.js). Open positions only — a closed trade has its
+                 answer. "pending" is not this, and neither is "stirred". */
+              const stalled = r.stall_state === "stalled" && r.status !== "closed";
               return (
-                <tr key={r.id} data-alert={r.breached ? 1 : 0} data-nested={nested ? 1 : 0}>
+                <tr key={r.id} data-alert={r.breached ? 1 : 0} data-nested={nested ? 1 : 0}
+                    data-stall={stalled ? 1 : 0}>
                   <td className="num ps-dim fz">{nested ? "" : i + 1}</td>
                   <td className="fz2 fz-last">
                     <button className="ps-sym" onClick={() => setDetailId(r.id)}
@@ -1089,6 +1094,15 @@ export default function Holdings({
                       </span>
                     )}
                     {r.status === "partial" && <span className="ps-tag">part sold</span>}
+                    {/* A caption under the symbol, in the shape of "assumed":
+                        a footnote on the row, not a status box. */}
+                    {stalled && (
+                      <span className="ps-stall" title={
+                        `${STALL_SESSIONS} sessions since entry and it has closed neither at `
+                        + `+${STALL_BAND_R}R nor at −${STALL_BAND_R}R. ${STALL_SESSIONS} came from `
+                        + `this book's own trades, so treat it as a prompt to look, not a rule.`
+                      }>no move</span>
+                    )}
                   </td>
                   {/* Every buy of a stock has the same sector, so under an
                       expanded group it is already on the line above. */}
@@ -2008,6 +2022,13 @@ export default function Holdings({
           display: block; font-style: normal; font-size: 9px;
           letter-spacing: 0.06em; text-transform: uppercase; color: var(--brass);
         }
+        /* The "no move" caption and its row edge, in --stall: a finding, so
+           not --ink3, which means "not recorded" everywhere else. */
+        .ps-stall {
+          display: block; font-style: normal; font-size: 9px; cursor: help;
+          letter-spacing: 0.06em; text-transform: uppercase; color: var(--stall);
+        }
+        table.t tbody tr[data-stall="1"] > td:first-child { box-shadow: inset 3px 0 0 var(--stall); }
         .ps-openpct, .ps-riskbar { position: relative; display: block; min-width: 58px; }
         .ps-openpct > i, .ps-riskbar > i {
           display: block; height: 3px; margin-top: 3px; border-radius: 1px;

@@ -308,6 +308,7 @@ const MIGRATION_FOR_COLUMN = {
   initial_stop_loss: "007_partial_exits.sql",
   avatar_path: "010_avatars.sql",
   import_batch: "009_import_reconcile.sql",
+  stall_state: "059_stall_state.sql",
 };
 
 function migrationHint(error) {
@@ -1266,6 +1267,13 @@ export async function saveStops(rows, onProgress) {
  * decided. `path_to` is what separates "measured, nothing to report" from
  * "not measured yet" — every caller checks that column and not `mfe_r`.
  */
+/* Whether trades.stall_state exists. Assumed yes until a write says no;
+   then the rest of this page load leaves it out — see savePaths. */
+let stallColumn = true;
+const missingStallColumn = (error) =>
+  (error?.code === "PGRST204" || /could not find the .* column/i.test(error?.message || ""))
+  && /stall_state/.test(error?.message || "");
+
 export async function savePaths(rows, onProgress) {
   const patchFor = (r) => ({
     mfe_r: r.mfe_r ?? null,
@@ -1275,7 +1283,20 @@ export async function savePaths(rows, onProgress) {
     is_power: r.is_power ?? null,
     gapped_breakeven: r.gapped_breakeven ?? null,
     path_to: r.path_to ?? null,
+    /* Sent only while the column is known to exist (migration 059). Before
+       it runs, the first refusal drops the field and the write is retried,
+       so measuring keeps saving everything else — CLAUDE.md: a new column
+       must not break saves before its migration runs. */
+    ...(stallColumn ? { stall_state: r.stall_state ?? null } : {}),
   });
+  const write = (r) => supabase.from("trades").update(patchFor(r)).eq("id", r.id)
+    .then(({ error }) => {
+      if (error && stallColumn && missingStallColumn(error)) {
+        stallColumn = false;
+        return write(r);
+      }
+      if (error) throw error;
+    });
 
   track("paths_measured", { n: rows.length });
 
@@ -1285,10 +1306,7 @@ export async function savePaths(rows, onProgress) {
   for (let i = 0; i < rows.length; i += STOP_CHUNK) {
     const chunk = rows.slice(i, i + STOP_CHUNK);
     const results = await Promise.allSettled(
-      chunk.map((r) =>
-        supabase.from("trades").update(patchFor(r)).eq("id", r.id)
-          .then(({ error }) => { if (error) throw error; })
-      )
+      chunk.map(write)
     );
     results.forEach((res, j) => {
       if (res.status === "rejected") failures.push({ row: chunk[j], error: res.reason });
