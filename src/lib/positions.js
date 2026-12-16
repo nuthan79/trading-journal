@@ -529,6 +529,10 @@ export function derivePosition(t, accountSize) {
        and `pledgeFees` are its two halves, for anywhere that shows them. */
     margin: realisedMargin + (qtyOpen > 0 && hasMark ? openInterest : 0),
     realisedMargin,
+    /* What margin has cost to date, price or no price. `margin` leaves the
+       interest on held shares out until there is a mark, because it came off
+       no figure; the money is owed all the same. Equal whenever there is one. */
+    marginToDate: realisedMargin + openInterest,
     interest: realisedInterest + (qtyOpen > 0 && hasMark ? openInterest : 0),
     realisedInterest, pledgeFees, openInterest,
     /* Whether `margin` is inside pnl and r, so every screen can say so

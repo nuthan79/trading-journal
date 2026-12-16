@@ -233,6 +233,37 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
   const atR = (price) => (perShare > 0 ? ((price - entry) * dir) / perShare : NaN);
   const gainPct = (price) => (entry > 0 ? ((price - entry) / entry) * 100 * dir : NaN);
 
+  const onMtf = isMtf(row.mtf_leverage);
+
+  /**
+   * WHAT MARGIN COST, BESIDE CHARGES. It was a footnote under the table while
+   * the far smaller Charges had a tile.
+   *
+   * Every figure is read, none worked out: the model in mtf.js is the only
+   * place interest is calculated. And a cost nobody could work out is never
+   * shown as zero, which would read as "this was free".
+   */
+  const mtfTile = () => {
+    const put = (value, sub) => stat("MTF", value, sub, "mtf");
+    if (!(Number(row.mtf_rate) > 0)) return put("—", "no interest rate recorded");
+    if (row.interestUnknown) {
+      /* The pledge fees need no date, so once something is sold they are
+         known and already in the result. They are named, not passed off as
+         the whole cost. */
+      return row.marginToDate > 0
+        ? put(money(row.marginToDate), "pledge fees only — interest not counted, the entry date was estimated")
+        : put("—", "interest not counted, the entry date was estimated");
+    }
+    return put(money(row.marginToDate), closed
+      ? (isFinite(row.heldDays) ? `over ${row.heldDays} ${row.heldDays === 1 ? "day" : "days"}` : null)
+      : `${money(row.marginPerDay)}/day on ${row.qtyOpen} held`);
+  };
+
+  /* The result with margin put back. Only when it was taken out: reported but
+     not deducted, the figure on screen is already before financing. */
+  const beforeMtf = onMtf && row.marginInPnl !== false && row.margin > 0 && isFinite(row.margin)
+    ? row.pnl + row.margin : NaN;
+
   /**
    * AT RISK NOW, SAID FROM WHAT IS ACTUALLY KNOWN.
    *
@@ -258,8 +289,8 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
     return stat("At risk now", "None", "nothing left open");
   };
 
-  const stat = (label, value, sub) => (
-    <div className="pd-stat">
+  const stat = (label, value, sub, tile) => (
+    <div className="pd-stat" data-tile={tile}>
       <div className="pd-stat-l">{label}</div>
       <div className="pd-stat-v mono">
         {value}
@@ -387,6 +418,15 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
               {isFinite(row.r) && <i>{rfmt(row.r)}</i>}
             </div>
 
+            {/* Muted on purpose: a result that did not happen is neither a
+                gain nor a loss. Its size is the message. */}
+            {isFinite(beforeMtf) && (
+              <div className="pd-before mono">
+                {money(beforeMtf)}
+                {row.riskAmt > 0 && ` · ${rfmt(beforeMtf / row.riskAmt)}`} before financing
+              </div>
+            )}
+
             {/* What that figure is made of, as a sentence. "banked ₹−30.4k"
                 asked the reader to decode a negative bank balance. */}
             <div className="pd-split">
@@ -410,7 +450,7 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
             * had to sort them. Now the first row is the trade as it was opened
             * and the second is where it stands, each with its heading.
             */}
-          <div className="pd-grid">
+          <div className="pd-grid" data-mtf={onMtf ? "" : undefined}>
             <div className="pd-row-l">When you bought</div>
             {stat("Bought at", entry.toFixed(2), `${qty} shares`)}
             {stat("Stop",
@@ -447,6 +487,7 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
             {stat("Charges", isFinite(row.charges) ? money(row.charges) : "—",
               isFinite(row.exposure) && row.exposure > 0
                 ? `${pct((row.charges / row.exposure) * 100, 2)} of position` : null)}
+            {onMtf && mtfTile()}
           </div>
 
           {/* Every leg, in order */}
@@ -578,14 +619,15 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
             * MARGIN, IN ONE LINE UNDER THE TABLE. It was a row of its own, with
             * dashes in four columns and a third line on the still-held row, and
             * the two together made the table wider than the panel. The table is
-            * back to what was bought and sold; this says what margin cost and
-            * that it is already inside the P&L figures above.
+            * back to what was bought and sold. What margin cost is the MTF
+            * tile's to say; this keeps the leverage and the rate, and whether
+            * that cost is inside the P&L figures above.
             */}
-          {isMtf(row.mtf_leverage) && (
+          {onMtf && (
             <p className="pd-mtf">
               <b>MTF</b> {Number(row.mtf_leverage)}× at ₹{Number(row.mtf_rate)} per lakh a day
               {row.margin > 0 && (
-                <> · <b>{money(row.margin)}</b> so far, {row.marginInPnl !== false
+                <> · {row.marginInPnl !== false
                   ? "deducted from the P&L above"
                   : "not deducted from the P&L above"}</>
               )}
@@ -746,6 +788,7 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
             font-variant-numeric: tabular-nums;
           }
           .pd-big i { font-style: normal; font-size: 15px; font-weight: 500; margin-left: 10px; }
+          .pd-before { font-size: 12.5px; color: var(--ink3); margin-top: 4px; }
           .pd-split { font-size: 12.5px; color: var(--ink2); margin-top: 6px; }
           /* A heading across the grid, one per row of boxes. */
           .pd-row-l {
@@ -859,6 +902,18 @@ export default function PositionDetail({ row, diary = [], twin = null, onAcknowl
           .pd-stat-v i {
             display: block; font-style: normal; font-size: 10.5px;
             color: var(--ink3); margin-top: 2px; line-height: 1.4;
+          }
+          /* A margin trade's second row has five tiles and its first has four.
+             Twenty columns divide evenly by both, so MTF sits beside Charges
+             and neither row ends in a gap. On a phone's two columns the MTF
+             tile takes the whole last row instead of sitting alone on it. */
+          @media (min-width: 641px) {
+            .pd .pd-grid[data-mtf] { grid-template-columns: repeat(20, minmax(0, 1fr)); }
+            .pd-grid[data-mtf] > .pd-stat { grid-column: span 5; }
+            .pd-grid[data-mtf] > .pd-row-l ~ .pd-row-l ~ .pd-stat { grid-column: span 4; }
+          }
+          @media (max-width: 640px) {
+            .pd-grid > .pd-stat[data-tile="mtf"] { grid-column: 1 / -1; }
           }
           .pd-dim { color: var(--ink3); font-size: 10.5px; font-style: normal; }
           .pd-why {

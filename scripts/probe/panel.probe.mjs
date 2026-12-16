@@ -36,7 +36,7 @@ test("shares sold are counted, not given as a percentage", () => {
 
 test("the boxes come in two labelled rows: at entry, then now", () => {
   const s = panel();
-  const grid = s.slice(s.indexOf('<div className="pd-grid">'), s.indexOf("{/* Every leg, in order */}"));
+  const grid = s.slice(s.indexOf('<div className="pd-grid"'), s.indexOf("{/* Every leg, in order */}"));
   const at = (x) => grid.indexOf(x);
   ok(at("When you bought") >= 0 && at('"How it ended" : "Where it stands"') > at("When you bought"));
   /* every entry-time box sits before the second heading */
