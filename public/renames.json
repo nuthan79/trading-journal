@@ -1,5 +1,5 @@
 {
- "built": "2026-12-16",
+ "built": "2026-12-19",
  "renames": {
   "BSE:ABCOTS": {
    "to": "ABCIND",
@@ -140,6 +140,10 @@
   "NSE:SILLYMONKS": {
    "to": "CRESTO",
    "since": "2026-10-28"
+  },
+  "NSE:TAJGVK": {
+   "to": "KRISHNAGVK",
+   "since": "2026-12-19"
   },
   "NSE:UMIYA-MRO": {
    "to": "MROTEK",
