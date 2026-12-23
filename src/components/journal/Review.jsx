@@ -1002,6 +1002,14 @@ function ProcessWindow({ w, quiet }) {
  * see the note at the top of bottleneck.js. An empty cell says "not costed"
  * more honestly than any figure could.
  */
+/* What each costed stage is measured against. Exit's is a comparison, not a
+   plan anybody made. */
+const COST_AGAINST = {
+  sizing: "against your usual size",
+  "risk-control": "against your own stops",
+  exit: "against holding it all to your last exit",
+};
+
 function ProcessMap({ data, week, lastTen, closed }) {
   if (!data) return null;
   const showTen = SHOW_LAST_TEN && lastTen?.trades > 0;
@@ -1027,7 +1035,7 @@ function ProcessMap({ data, week, lastTen, closed }) {
             {bottleneck.costRupees
               ? <> — <span style={{ whiteSpace: "nowrap" }}><Money v={Math.abs(bottleneck.costRupees)} /></span></>
               : null}
-            {" "}against your own plan.
+            {" "}{COST_AGAINST[bottleneck.key]}.
           </>
         ) : data.worstStage && (data.worstStage.state === "weak" || data.worstStage.state === "watch") ? (
           /**
@@ -1043,19 +1051,23 @@ function ProcessMap({ data, week, lastTen, closed }) {
            * would naming it a bottleneck, which is a claim about cost.
            */
           <>
-            Nothing here can be costed against a baseline you set. The stage carrying the
+            {data.provisionalOnly ? "Nothing here is costed on enough trades to call yet"
+              : "Nothing here can be costed against a baseline you set"}. The stage carrying the
             most anyway is <em>{data.worstStage.name.toLowerCase()}</em>.
           </>
         ) : (
-          <>No stage is measurably leaking. What is left is what you cannot see yet.</>
+          data.provisionalOnly
+            ? <>No stage is leaking on enough trades to call yet. The ones marked provisional are below.</>
+            : <>No stage is measurably leaking. What is left is what you cannot see yet.</>
         )}
       </h3>
 
       {/* One line. It was five sentences on why only three stages carry a
           cost; the "not costed" in those rows now says it where it applies. */}
       <p className="rv-proc-lead">
-        Each stage is a decision you make on every trade, in order. Three are costed
-        against your own plan; the rest are ranked.
+        Each stage is a decision you make on every trade, in order. Three carry a cost:
+        sizing against your usual size, risk control against your stop, and exit against
+        holding it all to your last exit. The rest are ranked.
       </p>
 
       {/* Above the strips because it is the conclusion they lead to, and
@@ -1088,7 +1100,7 @@ function ProcessMap({ data, week, lastTen, closed }) {
               <th>Stage</th>
               <th>State</th>
               <th className="num">
-                Against your own plan
+                What it cost you
                 <span className="rv-proc-th-sub">recent trades, where measurable</span>
               </th>
             </tr>
@@ -1147,6 +1159,9 @@ function ProcessMap({ data, week, lastTen, closed }) {
                           than replacing it. The gap between the two is the
                           part worth reading: a leak that is shrinking and one
                           that is not look identical with a single number. */}
+                      {s.key === "exit" && (
+                        <span className="rv-proc-life">{COST_AGAINST.exit}</span>
+                      )}
                       {s.basis === "recent" && s.lifetimeCostR != null &&
                        Math.abs(s.lifetimeCostR - s.costR) > 0.5 && (
                         <span className="rv-proc-life">

@@ -35,8 +35,9 @@ test("a good finding over a recent cost is leaking, not solid", () => {
   eq(exit.basis, "recent"); ok(exit.costR < 0, "the fixture costs");
   eq(exit.state, "weak");
   ok(!p.strong.includes("Exit"), "and it is not holding up");
-  eq(p.bottleneck.key, "exit");
   eq(exit.thin, true, "ten scaled trades is still provisional");
+  eq(p.bottleneck, null, "so it does not name the page");
+  eq(processStages(book(110, 25), [GOOD]).bottleneck.key, "exit", "twenty-five are enough to");
 });
 
 test("a good finding with nothing against it is still solid", () => {
@@ -61,7 +62,7 @@ test("no stage is ever both the bottleneck and holding up", () => {
 });
 
 test("the headline names the costed bottleneck over the worst finding", () => {
-  const b = book(110);
+  const b = book(110, 25);
   const p = processStages(b, [CADENCE, GOOD]);
   eq(reviewThesis(b, [CADENCE, GOOD], null, p.bottleneck).subject, "the way you get out");
   eq(reviewThesis(b, [], null, { key: "sizing" }).subject, "how much you are betting");
@@ -80,4 +81,34 @@ test("the page hands the headline the same bottleneck the stages show", () => {
   ok(/reviewThesis\(closed, result\.findings, stats, process\?\.bottleneck\)/.test(review));
   ok(review.indexOf("const process = useMemo(") < review.indexOf("const thesis = useMemo("), "worked out first");
   ok(/<ProcessMap data=\{process\}/.test(review));
+});
+
+/* −31R from a handful of part-sold trades stood over −21R from sixty. */
+const mixed = () => {
+  const b = book(100, 12, 40);
+  /* Bigger bets on losers: a sizing cost on every trade, so not thin. */
+  return b.map((t, i) => (i < 28 && i % 4 === 0 ? { ...t, exits: [{ quantity: 100, price: 90 }], r: -1, riskAmt: 2500, riskPct: 2.5 } : t));
+};
+
+test("a provisional leak never names the page over an established one", () => {
+  const b = mixed(), p = processStages(b, []);
+  const exit = stage(p, "exit"), sizing = stage(p, "sizing");
+  ok(exit.thin && exit.costR < sizing.costR && sizing.costR < 0 && !sizing.thin, `${exit.costR} thin beside ${sizing.costR}`);
+  eq(p.bottleneck.key, "sizing");
+  eq(reviewThesis(b, [], null, p.bottleneck).subject, "how much you are betting");
+  ok(p.stages.indexOf(sizing) < p.stages.indexOf(exit), "and is ranked below it");
+  ok(exit.state === "measured" || exit.state === "weak"); ok(exit.leak < 0, "with its figures kept");
+});
+
+test("only provisional leaks: neither sentence names one", () => {
+  const b = book(100, 12, 40), p = processStages(b, []);
+  ok(stage(p, "exit").leak < 0 && stage(p, "exit").thin);
+  eq(p.bottleneck, null); ok(p.worstStage?.key !== "exit"); eq(p.provisionalOnly, true);
+  eq(reviewThesis(b, [], null, p.bottleneck).subject, null);
+});
+
+test("exit is not said to be against a plan", () => {
+  const code = review.replace(/\/\*[\s\S]*?\*\//g, "");
+  ok(!/own plan/.test(code)); ok(/exit: "against holding it all to your last exit"/.test(code));
+  ok(/s\.key === "exit" && \(\s*<span className="rv-proc-life">\{COST_AGAINST\.exit\}/.test(code));
 });

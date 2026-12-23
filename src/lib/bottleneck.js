@@ -22,7 +22,8 @@ import { hasRealStop } from "./stops";
  *   · Your typical position size was your decision. Re-running the same trades
  *     at that size assumes nothing about which trades you would have taken.
  *   · A scaled exit has a defined baseline — the same position held whole to
- *     your own final exit price.
+ *     your own final exit price. A baseline, not a plan: nobody promised to
+ *     hold it all, so the screen says what it is measured against.
  *
  * Everything else gets a state and no number. "You would have made more
  * trading a different regime" assumes you could have found the same setups
@@ -430,13 +431,15 @@ export function processStages(closed = [], findings = []) {
   });
 
   /**
-   * Costed leaks first, deepest first — then weak stages that cannot be
+   * Costed leaks first, deepest first, and a provisional one below the rest:
+   * a big figure from a handful of trades must not outrank a smaller one that
+   * is established, or name the page. Then weak stages that cannot be
    * costed, by severity, then the rest. A stage with a number outranks one
    * without because the number is the evidence; ordering them the other way
    * would put a `watch` with no measurement above a quantified loss.
    */
   const order = (r) =>
-    r.leak != null ? [0, r.leak]
+    r.leak != null ? [r.thin ? 0.5 : 0, r.leak]
     : r.state === "weak" ? [1, RANK[r.severity] ?? 9]
     : r.state === "watch" ? [2, 0]
     /* Above solid, because it still carries a finding worth reading — and
@@ -452,7 +455,11 @@ export function processStages(closed = [], findings = []) {
     return ga - gb || va - vb || a.step - b.step;
   });
 
-  const worst = ranked[0];
+  /* What the sentence names. A thin leak is on the list with its figures and
+     is not a candidate: the choice falls through to what it would have been
+     with nothing costed. */
+  const thinLeak = (r) => r.leak != null && r.thin;
+  const worst = ranked.find((r) => !thinLeak(r));
   const strong = ranked.filter((r) => r.state === "solid");
   const dark = ranked.filter((r) => r.state === "unmeasured");
 
@@ -463,6 +470,7 @@ export function processStages(closed = [], findings = []) {
        it" mistake in a new place. */
     bottleneck: worst && worst.leak != null ? worst : null,
     worstStage: worst || null,
+    provisionalOnly: ranked.some(thinLeak) && worst?.leak == null,
     strong: strong.map((r) => r.name),
     unmeasured: dark.map((r) => r.name),
     totalLeakR: +sum(ranked.map((r) => r.leak || 0)).toFixed(1),
