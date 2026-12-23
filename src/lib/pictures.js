@@ -168,11 +168,10 @@ export function parkedLine(names) {
 
 /** Which marks a view can draw, and why it cannot draw the rest. */
 export function holdingsShown(marks = [], view) {
-  const why = { price: 0, stop: 0, date: 0 };
+  const why = { price: 0, stop: 0 };
   const shown = marks.filter((m) => {
     const miss = !m.hasPrice ? "price"
-      : view !== "hanging" && !Number.isFinite(m.atR) ? "stop"
-      : view === "depths" && !Number.isFinite(m.days) ? "date" : null;
+      : view !== "hanging" && !Number.isFinite(m.atR) ? "stop" : null;
     if (miss) why[miss]++;
     return !miss;
   });
@@ -186,7 +185,6 @@ export function holdingsLine({ shown, why, total }) {
   return `${shown.length} of ${total} shown. Left out: ${list([
     why.price && `${why.price} with no price`,
     why.stop && `${why.stop} without a stop on every buy`,
-    why.date && `${why.date} with no real entry date`,
   ])}.`;
 }
 

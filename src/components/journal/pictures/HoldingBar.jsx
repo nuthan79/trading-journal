@@ -6,8 +6,7 @@ import { Fact } from "./parts";
 
 const tone = (v) => (v < 0 ? "neg" : v > 0 ? "pos" : "");
 
-/** The selected holding, spelled out. Shared by Depths and Lanes, so the two
- *  can never describe one stock differently. */
+/** The selected holding, spelled out. Under Lanes. */
 export default function HoldingBar({ m }) {
   return (
     <div className="pic-bar" aria-live="polite">

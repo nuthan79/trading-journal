@@ -1,5 +1,5 @@
 /**
- * Depths, Hanging and Lanes: one mark a stock, from the figures the table
+ * Hanging and Lanes: one mark a stock, from the figures the table
  * already has, and every stock either drawn or counted.
  */
 import { readFileSync } from "node:fs";
@@ -50,20 +50,20 @@ test("an assumed stop on any buy is said", () => {
   eq(holdingMarks([row(), row({ stop_source: "assumed" })])[0].assumed, true);
   eq(holdingMarks([row()])[0].assumed, false);
   ok(/m\.assumed && <span className="pic-as">stop assumed/.test(src("components/journal/pictures/HoldingBar.jsx")));
-  for (const f of ["Depths", "Lanes"]) ok(/<HoldingBar m=/.test(src(`components/journal/pictures/${f}.jsx`)), f);
+  ok(/<HoldingBar m=/.test(src("components/journal/pictures/Lanes.jsx")));
 });
 
 test("drawn plus left out is every holding, one reason each", () => {
   const rows = [row(), row({ symbol: "NP", mark: NaN, stop: null, days: NaN }),
     row({ symbol: "NS", stop: null, atR: NaN }), row({ symbol: "ND", days: NaN })];
   const marks = holdingMarks(rows);
-  for (const [view, want] of [["depths", "1,1,1,1"], ["lanes", "2,1,1,0"], ["hanging", "3,1,0,0"]]) {
+  for (const [view, want] of [["lanes", "2,1,1"], ["hanging", "3,1,0"]]) {
     const { shown, why, total } = holdingsShown(marks, view);
-    eq([shown.length, why.price, why.stop, why.date].join(), want, view);
-    eq(shown.length + why.price + why.stop + why.date, total, view);
+    eq([shown.length, why.price, why.stop].join(), want, view);
+    eq(shown.length + why.price + why.stop, total, view);
   }
-  ok(/1 of 4 shown\. Left out: 1 with no price, 1 without a stop on every buy, 1 with no real entry date\./
-    .test(holdingsLine(holdingsShown(marks, "depths"))));
+  ok(/2 of 4 shown\. Left out: 1 with no price, 1 without a stop on every buy\./
+    .test(holdingsLine(holdingsShown(marks, "lanes"))));
 });
 
 test("if you sold: cash, the loss made real, and capital before and after", () => {

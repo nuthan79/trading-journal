@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { test, eq, ok } from "./harness.mjs";
 import { readView, viewKeyFor, TABLE } from "@/lib/useViewChoice";
+import { HOLDING_VIEWS, LOADERS } from "@/components/journal/pictures/views";
 import { setStorageUser } from "@/lib/browserStore";
 
 const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8")
@@ -12,19 +13,25 @@ const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf
 
 const store = new Map();
 const working = { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, v) };
-const ALLOWED = ["depths", "lanes"];
+const ALLOWED = HOLDING_VIEWS.map(([id]) => id);
 
 test("missing, unknown and unreadable all mean Table", () => {
   globalThis.localStorage = working; store.clear();
   eq(readView("k", ALLOWED), TABLE, "nothing stored");
-  for (const junk of ["", "null", "charts", "DEPTHS", "{}", "table"]) {
+  for (const junk of ["", "null", "charts", "LANES", "{}", "table"]) {
     store.set("k", junk); eq(readView("k", ALLOWED), TABLE, junk);
   }
-  store.set("k", "depths"); eq(readView("k", ALLOWED), "depths");
+  store.set("k", "lanes"); eq(readView("k", ALLOWED), "lanes");
   eq(readView("k", []), TABLE, "a view this version no longer has");
   globalThis.localStorage = { getItem() { throw new Error("blocked"); } };
   eq(readView("k", ALLOWED), TABLE, "storage that throws");
   globalThis.localStorage = working;
+});
+
+test("Depths is gone, and whoever had it open gets the table", () => {
+  globalThis.localStorage = working;
+  store.set("k", "depths"); eq(readView("k", ALLOWED), TABLE);
+  eq(ALLOWED.join(), "hanging,lanes"); ok(!LOADERS.depths);
 });
 
 test("two books, two accounts and two screens never share a choice", () => {
@@ -70,6 +77,6 @@ for (const [file, table] of [["Holdings", 'className="card scroll ps-table"'], [
 test("a Table user downloads no picture", () => {
   const all = ["Holdings", "Trades", "pictures/PictureCard", "pictures/ViewSwitch"]
     .map((f) => src(`components/journal/${f}.jsx`)).join("\n") + src("components/journal/pictures/views.js");
-  ok(!/from "[^"]*(Depths|Hanging|Lanes|FlightPaths|ExitMap|Bars|lib\/pictures)"/.test(all),
+  ok(!/from "[^"]*(Hanging|Lanes|FlightPaths|ExitMap|Bars|lib\/pictures)"/.test(all),
      "pictures are reached through import() only");
 });
