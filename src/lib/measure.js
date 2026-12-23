@@ -1,8 +1,8 @@
 "use client";
 
-import { apiFetch, savePaths } from "./db";
+import { apiFetch, savePaths, savePcts } from "./db";
 import { today } from "./format";
-import { tradePath } from "./path";
+import { tradePath, pricePath } from "./path";
 /* The same test the route applies, imported rather than restated — this
    screen counting a trade as measurable while the route refuses it is how a
    button offers work that silently never happens. */
@@ -99,13 +99,38 @@ export function needsMeasuring(trades, { includeOpen = false } = {}) {
 }
 
 /**
+ * Closed trades whose best and worst point in PER CENT has not been read.
+ *
+ * Beside `needsMeasuring`, never inside it. That one answers in R and refuses
+ * every assumed stop; this one asks nothing about a stop, so folding the two
+ * together would send the Analysis button's count from none to a thousand.
+ *
+ * An assumed ENTRY DATE is refused, because the window would be somebody
+ * else's. So is a share that cost nothing, which has no percentage.
+ */
+export function needsPct(trades) {
+  return (trades || []).filter((t) => {
+    if (t.status !== "closed" || !t.symbol || !tickerFor(t.symbol, t.exchange)) return false;
+    if (!t.entry_date || t.entry_date_source === "assumed") return false;
+    if (!(Number(t.entry_price) > 0)) return false;
+    if (!t.exit_date || !(iso(t.entry_date) < iso(t.exit_date))) return false;
+    return !t.pct_to || t.pct_to < shift(iso(t.exit_date), -3);
+  });
+}
+
+/**
  * @param trades      every trade; the eligible ones are picked here
  * @param onProgress  ({ done, total, phase }) — for a button that says what
  *                    it is doing rather than spinning
  * @returns { measured, skipped, symbols, stopped }
  */
 export async function measurePaths(trades, onProgress, opts = {}) {
-  const todo = needsMeasuring(trades, opts);
+  /* `opts.pct` is the Trades pictures asking for percentages; without it this
+     is the R pass it has always been. Either way a trade that wants both
+     readings gets both from the one fetch. */
+  const inR = new Set(needsMeasuring(trades, opts));
+  const inPct = new Set(needsPct(trades));
+  const todo = [...(opts.pct ? inPct : inR)];
   if (!todo.length) return { measured: 0, skipped: 0, symbols: 0, stopped: null };
 
   /* Earliest entry to latest end, per listing — one window that covers every
@@ -204,15 +229,19 @@ export async function measurePaths(trades, onProgress, opts = {}) {
         "Everything read so far is saved — leave it a few minutes and press again.";
       break;
     }
-    const patches = [];
+    const patches = [], pcts = [];
 
     for (const g of batch) {
       const series = bars[barsKeyFor(g.symbol, g.exchange)];
       if (!series || !series.length) { skipped += g.trades.length; continue; }
 
       for (const t of g.trades) {
-        const p = tradePath(t, series);
-        if (!p) { skipped++; continue; }
+        const pp = inPct.has(t) ? pricePath(t, series) : null;
+        if (pp) pcts.push({ id: t.id, best_pct: pp.bestPct, worst_pct: pp.worstPct, pct_to: pp.to });
+        const p = inR.has(t) ? tradePath(t, series) : null;
+        /* "Skipped" is about the reading that was asked for. */
+        if (opts.pct ? !pp : !p) skipped++;
+        if (!p) continue;
         patches.push({
           id: t.id,
           mfe_r: p.mfeR,
@@ -230,11 +259,15 @@ export async function measurePaths(trades, onProgress, opts = {}) {
       }
     }
 
-    if (patches.length) {
+    if (patches.length || pcts.length) {
       onProgress?.({ done: i, total: groups.length, phase: "saving" });
       try {
-        await savePaths(patches);
-        measured += patches.length;
+        if (patches.length) await savePaths(patches);
+        /* Its own write, with its own three columns. savePaths sends every R
+           field it knows as null when absent, so a percentage sent through it
+           would wipe or invent R figures on a trade that has none. */
+        if (pcts.length) await savePcts(pcts, { required: !!opts.pct });
+        measured += opts.pct ? pcts.length : patches.length;
       } catch (err) {
         stopped = err?.message || "Could not save what was measured.";
         break;

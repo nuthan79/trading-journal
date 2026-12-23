@@ -312,6 +312,98 @@ export function tradePath(t, bars) {
 }
 
 /**
+ * What to multiply the bars by so they speak in the trade's own prices.
+ *
+ * The history is adjusted to TODAY: a 10:1 split divides every close before
+ * it by ten. The journal restates a position that was open through a split,
+ * and rightly leaves alone one that had already closed, because both its legs
+ * agree with each other. Against adjusted bars that trade reads as bought at
+ * 1,000 and falling to 98 the next morning, a 90% loss nobody had. Dividends
+ * do the same thing more quietly: several years of them put the old closes
+ * well under what was paid.
+ *
+ * The trade says which it is. The price paid has to sit inside the day it was
+ * paid on, and so does the last sell. Where both are out by the same factor,
+ * that factor is the scale. Where they disagree badly, or only one can be
+ * checked and it is out, there is no honest answer and this returns null.
+ */
+const NEAR = 0.02;     // a fill just outside a rounded bar is still that bar
+const DRIFT = 0.08;    // a dividend paid while it was held
+export function priceScale(t, bars) {
+  const anchor = (price, date) => {
+    const p = num(price), d = iso(date);
+    const b = p > 0 && d ? bars.find((x) => x?.d === d) : null;
+    const h = num(b?.h), l = num(b?.l);
+    return h > 0 && l > 0 ? { lo: p / h, hi: p / l } : null;
+  };
+  const found = [anchor(t?.entry_price, t?.entry_date), anchor(t?.exit_price, t?.exit_date)]
+    .filter(Boolean);
+  const fits = (a, slack) => a.lo <= 1 + slack && a.hi >= 1 - slack;
+
+  if (!found.length || found.every((a) => fits(a, NEAR))) return 1;
+  if (found.some((a) => fits(a, NEAR)) && found.every((a) => fits(a, DRIFT))) return 1;
+  if (found.length < 2) return null;
+
+  const lo = Math.max(...found.map((a) => a.lo));
+  const hi = Math.min(...found.map((a) => a.hi));
+  /* Overlapping, the shared part is the answer. Close but apart, a dividend
+     was paid in between, and halfway is the honest middle. */
+  return lo <= hi * (1 + DRIFT) ? (lo + hi) / 2 : null;
+}
+
+/**
+ * The closes while a trade was held, as % from entry: `[{ d, pct }]`.
+ *
+ * NO STOP IN HERE, AND NONE MAY BE ADDED. That is the point of it: a
+ * percentage needs only what was paid, so it is honest on the trades
+ * `tradePath` rightly refuses. The same window as that function — entry day
+ * out, exit day in — so the two can never disagree about which days count.
+ *
+ * Null where there is nothing to read; `[]` where there were closes and they
+ * could not be lined up with the trade's prices.
+ */
+export function pctCloses(t, bars) {
+  const entry = num(t?.entry_price);
+  const from = iso(t?.entry_date);
+  const to = iso(t?.exit_date) || "9999-12-31";
+  if (!(entry > 0) || !from || !Array.isArray(bars) || !bars.length) return null;
+
+  const window = bars
+    .filter((b) => b && b.d > from && b.d <= to && num(b.c) != null)
+    .sort((a, b) => (a.d < b.d ? -1 : 1));
+  if (!window.length) return null;
+
+  const k = priceScale(t, bars);
+  if (k == null) return [];
+  const dir = t.side === "short" ? -1 : 1;
+  return window.map((b) => ({ d: b.d, pct: ((num(b.c) * k - entry) / entry) * 100 * dir }));
+}
+
+/**
+ * Best and worst daily close while held, in % from entry.
+ *
+ * @returns null when there is nothing to read; otherwise `{ bestPct,
+ *          worstPct, to }`, with both figures null where the history could
+ *          not be lined up — read, and nothing to say, which is not the same
+ *          as not read.
+ */
+export function pricePath(t, bars) {
+  const closes = pctCloses(t, bars);
+  if (!closes) return null;
+  if (!closes.length) {
+    const to = iso(t.exit_date) || "9999-12-31";
+    const last = bars.filter((b) => b && b.d <= to).map((b) => b.d).sort().pop();
+    return { bestPct: null, worstPct: null, to: last };
+  }
+  const v = closes.map((c) => c.pct);
+  return {
+    bestPct: +Math.max(...v).toFixed(2),
+    worstPct: +Math.min(...v).toFixed(2),
+    to: closes[closes.length - 1].d,
+  };
+}
+
+/**
  * The two named outcomes, and the one self-declared inconsistency.
  *
  * Kept apart from `tradePath` because that function reports a price series and

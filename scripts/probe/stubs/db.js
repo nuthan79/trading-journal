@@ -12,7 +12,10 @@ export const apiFetch = async (path, init = {}) =>
     headers: { ...(init.headers || {}), Authorization: "Bearer probe" },
   });
 
-export const savePaths = async (rows) => rows.length;
+/* What each writer was handed, so a probe can say what was NOT written. */
+export const written = { paths: [], pcts: [] };
+export const savePaths = async (rows) => { written.paths.push(...rows); return rows.length; };
+export const savePcts = async (rows) => { written.pcts.push(...rows); return rows.length; };
 export const saveStops = async (rows) => rows.length;
 export const track = () => {};
 export const supabase = null;

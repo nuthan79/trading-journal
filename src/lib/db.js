@@ -309,6 +309,9 @@ const MIGRATION_FOR_COLUMN = {
   avatar_path: "010_avatars.sql",
   import_batch: "009_import_reconcile.sql",
   stall_state: "059_stall_state.sql",
+  best_pct: "061_price_path_pct.sql",
+  worst_pct: "061_price_path_pct.sql",
+  pct_to: "061_price_path_pct.sql",
 };
 
 function migrationHint(error) {
@@ -1283,6 +1286,48 @@ export async function savePaths(rows, onProgress) {
       (migrationHint(first) || first?.message || "Some trades could not be saved") +
       ` — ${done} of ${rows.length} saved, ${failures.length} failed.`
     );
+  }
+  return done;
+}
+
+/**
+ * Best and worst point in per cent. Three columns and never a fourth: these
+ * go to trades with no honest 1R, and an R column written here would be a
+ * figure the rest of the app has refused to compute.
+ *
+ * Before migration 061 the columns are not there. Asked for by name
+ * (`required`), that is said in words. Riding along with an R measurement it
+ * is skipped, because the measurement itself must still save.
+ *
+ * The first row goes alone so that a missing column costs one refused write
+ * and not a chunk of them.
+ */
+const missingPctColumn = (error) =>
+  (error?.code === "PGRST204" || /could not find the .* column/i.test(error?.message || ""))
+  && /best_pct|worst_pct|pct_to/.test(error?.message || "");
+
+export async function savePcts(rows, { required = false } = {}) {
+  const write = async (r) => {
+    const { error } = await supabase.from("trades")
+      .update({ best_pct: r.best_pct ?? null, worst_pct: r.worst_pct ?? null, pct_to: r.pct_to ?? null })
+      .eq("id", r.id);
+    if (error) throw error;
+  };
+  if (!rows.length) return 0;
+  try {
+    await write(rows[0]);
+  } catch (error) {
+    if (!required && missingPctColumn(error)) return 0;
+    throw new Error(migrationHint(error) || error?.message || "Could not save what was measured.");
+  }
+  let done = 1;
+  let first = null;
+  for (let i = 1; i < rows.length; i += STOP_CHUNK) {
+    const res = await Promise.allSettled(rows.slice(i, i + STOP_CHUNK).map(write));
+    for (const r of res) { if (r.status === "fulfilled") done++; else first ||= r.reason; }
+  }
+  if (first) {
+    throw new Error(`${first?.message || "Some trades could not be saved"} — ${done} of ${rows.length} saved.`);
   }
   return done;
 }
