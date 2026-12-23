@@ -385,6 +385,7 @@ export function tradesLine({ shown, why, total, unread = [], front = "" }) {
     why.sameDay && `${n(why.sameDay)} bought and sold the same day`,
     why.open && `${n(why.open)} still open`,
     why.stop && `${n(why.stop)} with no stop of your own, so no R`,
+    why.noReal && `${n(why.noReal)} ${why.noReal === 1 ? "has" : "have"} no real stop, so no R`,
     why.date && `${n(why.date)} with no real entry date`,
     why.price && `${n(why.price)} with no entry or exit price`,
     why.history && `${n(why.history)} with no price history to look up`,
@@ -395,6 +396,8 @@ export function tradesLine({ shown, why, total, unread = [], front = "" }) {
     why.losers && `${n(why.losers)} loser${why.losers === 1 ? "" : "s"} not picked`,
     why.winners && `${n(why.winners)} winner${why.winners === 1 ? "" : "s"} not picked`,
     why.outside && `${n(why.outside)} outside the window`,
+    why.group && `${n(why.group)} in the other groups`,
+    why.stretch && `${n(why.stretch)} older or newer than these`,
   ].filter(Boolean);
   return [`${n(shown)} of ${n(total)} shown.`, ...say.map((s) => `${s}.`), unreadLine(unread)].filter(Boolean).join(" ");
 }
@@ -403,40 +406,66 @@ export const newestFirst = (a, b) =>
   (a.out === b.out ? String(a.symbol).localeCompare(String(b.symbol)) : a.out < b.out ? 1 : -1);
 export const gaveBackMost = (a, b) => b.gave - a.gave;
 
-/* ---- the exit map --------------------------------------------------- */
+/* ---- exits ---------------------------------------------------------- */
 
 /**
- * What the map measures in, per unit. `floor` is the least a trade must have
- * been up to have anything to keep: a share of a move of nothing is noise.
- * `band` is how deep the loss band goes; the % steps stand near where the R
- * ones do on a stop of about 7%.
+ * What Exits measures in. `floor` is the least a trade must have been up to
+ * have anything to keep: a share of a move of nothing is noise. A group takes
+ * its lower edge and leaves its upper one to the next.
  */
-export const MAP = {
-  r: { floor: 0.5, band: 2, front: "half an R", steps: [["0.5R to 2R", 0.5, 2], ["2R to 5R", 2, 5], ["Big moves, 5R+", 5, null]] },
-  pct: { floor: 5, band: 20, front: "5%", steps: [["5% to 15%", 5, 15], ["15% to 40%", 15, 40], ["Big moves, 40%+", 40, null]] },
+export const EXITS = {
+  r: { floor: 0.5, front: "half an R", one: 1,
+       groups: [["All", 0, Infinity], ["Went up a little, under 2R", 0, 2], ["Went up well, 2R to 5R", 2, 5], ["Big moves, over 5R", 5, Infinity]] },
+  pct: { floor: 5, front: "5%", one: 7,
+         groups: [["All", 0, Infinity], ["Went up a little, under 15%", 0, 15], ["Went up well, 15% to 40%", 15, 40], ["Big moves, over 40%", 40, Infinity]] },
+};
+export const DOTS = 150;
+
+/* 2R worked out from prices comes to 1.9999999999: it is 2R. */
+const tidy = (v) => Math.round(v * 1e6) / 1e6;
+const inGroup = (p, unit, group) => {
+  const [, lo, hi] = EXITS[unit].groups[group] || EXITS[unit].groups[0];
+  return tidy(p.best) >= lo && tidy(p.best) < hi;
 };
 
-/** The points that hang on the map, and the ones that never got far enough
- *  to, counted among the reasons. */
-export function exitMap(rows = [], unit = "pct") {
-  const all = tradePoints(rows, unit);
-  const points = all.points.filter((p) => p.best >= MAP[unit].floor);
-  const low = all.points.length - points.length;
-  return { ...all, points, why: low ? { ...all.why, low } : all.why, front: MAP[unit].front, shown: points.length };
+export const KEPT = [
+  { id: "loss", text: "ended in loss" },
+  { id: "some", text: "gave most of it back" },
+  { id: "most", text: "kept most of it" },
+];
+/** Which of the three a trade is: a loss, under half kept, half or more. */
+export const keptClass = (p) => (tidy(p.exit) < 0 ? 0 : tidy(p.exit / p.best) < 0.5 ? 1 : 2);
+
+/** Losses worst first, then by share kept, lowest first. */
+export const exitOrder = (a, b) => keptClass(a) - keptClass(b)
+  || (keptClass(a) === 0 ? a.exit - b.exit : a.exit / a.best - b.exit / b.best)
+  || (a.key < b.key ? -1 : 1);
+
+/**
+ * R where at least half of the measured trades have a stop of the trader's
+ * own, % where they do not. With nothing measured yet, every closed trade is
+ * asked instead, so Measure them reads what will be drawn.
+ */
+export function exitsUnit(rows = []) {
+  const measured = rows.filter((t) => !tradeGap(t, "pct") || !tradeGap(t, "r"));
+  const of = measured.length ? measured : rows.filter((t) => t.status === "closed");
+  const real = of.filter((t) => hasRealStop(t) && Number.isFinite(rPerPct(t))).length;
+  return of.length && real * 2 >= of.length ? "r" : "pct";
 }
 
-/** The share of its best a trade kept, 0 to 1. Null for a loss: it kept none
- *  of the move and lost some besides, which is a place in the band and not a
- *  share. */
-export const shareKept = (p) => (p.exit < 0 ? null : p.best > 0 ? Math.min(1, p.exit / p.best) : null);
+/** By exit date, and by id within a day, so a stretch of trades can be named
+ *  by its two ends and mean the same trades tomorrow. */
+const exitKey = (t) => `${iso(t.exit_date)}~${t.id}`;
 
-/** How far below the ceiling: 0 at the best price, 1 at entry, 1 to 2 through
- *  the loss band. `past` is a loss deeper than the band. */
-export function hangOf(p, unit = "pct") {
-  const share = shareKept(p);
-  if (share != null) return { at: 1 - share, past: false };
-  const deep = -p.exit / MAP[unit].band;
-  return { at: 1 + Math.min(1, deep), past: deep > 1 };
+/** Every trade that can be a dot, first to latest, and why the rest cannot. */
+export function exitsBook(rows = [], unit = exitsUnit(rows)) {
+  const all = tradePoints(rows, unit);
+  const list = all.points.filter((p) => tidy(p.best) >= EXITS[unit].floor)
+    .map((p) => ({ ...p, key: exitKey(p.t) })).sort((a, b) => (a.key < b.key ? -1 : 1));
+  const { stop, ...why } = all.why;
+  if (stop) why.noReal = stop;
+  if (all.points.length > list.length) why.low = all.points.length - list.length;
+  return { unit, list, why, missed: all.missed, total: rows.length, front: EXITS[unit].front };
 }
 
 /** What a set of trades kept between them, 0 to 1, or null when nothing. */
@@ -445,28 +474,111 @@ export function keptOverall(points = []) {
   return best > 0 && exit / best >= 0.005 ? exit / best : null;
 }
 
-/** Round figures for a log axis, as many as leave `gap` pixels between them. */
-export function logTicks(lo, hi, px, gap = 56) {
-  if (!(lo > 0) || !(hi > lo)) return [];
-  const at = (v) => (Math.log(v / lo) / Math.log(hi / lo)) * px;
-  const out = [];
-  for (const set of [[1], [5], [2], [3], [7], [1.5], [2.5, 4, 6, 8, 9], [1.2, 1.4, 1.6, 1.8, 2.2, 3.5, 4.5, 5.5]]) {
-    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const m of set) {
-      const v = +(m * 10 ** e).toPrecision(3);
-      if (v >= lo * 0.999 && v <= hi * 1.001 && out.every((o) => Math.abs(at(o) - at(v)) >= gap)) out.push(v);
-    }
-  }
-  return out.sort((a, b) => a - b);
+/**
+ * The dots on screen: one stretch of at most 150 trades, `older` stretches
+ * back from the latest, and one group of it. Every figure is of these dots.
+ */
+export function exitsShown(book, older = 0, group = 0) {
+  const { list, unit } = book, n = list.length;
+  const back = clamp(older, 0, Math.max(0, Math.ceil(n / DOTS) - 1));
+  const to = n - back * DOTS, from = Math.max(0, to - DOTS);
+  const page = list.slice(from, to);
+  const groups = EXITS[unit].groups.map(([name], i) => ({ i, name, n: page.filter((p) => inGroup(p, unit, i)).length }));
+  const g = groups[group]?.n ? group : 0;
+  const dots = page.filter((p) => inGroup(p, unit, g)).sort(exitOrder);
+  const why = { ...book.why };
+  if (n > page.length) why.stretch = n - page.length;
+  if (page.length > dots.length) why.group = page.length - dots.length;
+  return {
+    from, to, n, older: back, group: g, groups, page, dots,
+    hasOlder: from > 0, hasNewer: to < n,
+    tally: KEPT.map((_, c) => dots.filter((p) => keptClass(p) === c).length),
+    kept: keptOverall(dots),
+    counts: { ...book, why, shown: dots.length },
+  };
 }
 
-/** Won and lost at each best point, in equal steps of a log scale. */
-export function bestBins(points, lo, hi, n = 36) {
-  const bins = Array.from({ length: n }, () => ({ won: 0, lost: 0 }));
-  for (const p of points) {
-    const i = clamp(Math.floor((Math.log(p.best / lo) / Math.log(hi / lo)) * n), 0, n - 1);
-    bins[i][p.exit < 0 ? "lost" : "won"]++;
+/** The dots of one colour as a link can carry them, and the test that finds
+ *  the same trades again. The ends of the stretch travel, not its number: a
+ *  trade closed tomorrow would move every number by one. */
+export const keptQuery = (view, unit, c) => ({
+  kept: KEPT[c].id, unit, up: String(view.group), from: view.page[0].key, to: view.page[view.page.length - 1].key });
+
+export function keptTest({ kept, unit, up, from, to } = {}) {
+  const c = KEPT.findIndex((k) => k.id === kept), u = EXITS[unit] ? unit : "pct", g = EXITS[u].groups[Number(up)] ? Number(up) : 0;
+  if (c < 0) return null;
+  const has = (t) => {
+    const p = tradePoints([t], u).points[0];
+    if (!p || tidy(p.best) < EXITS[u].floor || keptClass(p) !== c || !inGroup(p, u, g)) return false;
+    const key = exitKey(t);
+    return !(from && key < from) && !(to && key > to);
+  };
+  const name = EXITS[u].groups[g][0];
+  return { has, text: KEPT[c].text, group: g ? name[0].toLowerCase() + name.slice(1) : "",
+           between: from && to ? [iso(from), iso(to)] : null };
+}
+
+/**
+ * Where `n` dots sit on a half circle whose outside edge is 1 across, read
+ * left to right: `x` from the middle, `y` up from the base. Seats are shared
+ * among the rows by their length, so they are as far apart in each.
+ *
+ * SORTED BY ANGLE, which is what keeps the colours in three clean slices: the
+ * next trade in order takes the next seat along, whichever row it is on.
+ */
+export function seatsFor(n) {
+  if (!(n > 0)) return { seats: [], dot: 0, inner: 1 };
+  const rows = n > 110 ? 6 : n > 60 ? 5 : n > 28 ? 4 : n > 12 ? 2 : 1;
+  const outer = n > 60 ? 1 : n > 28 ? 0.88 : 0.8, gap = [0, 0.13, 0.13, 0.13, 0.13, 0.108, 0.095][rows];
+  const radii = Array.from({ length: rows }, (_, k) => outer - k * gap), around = sum(radii, (r) => r);
+  const share = radii.map((r) => (n * r) / around), count = share.map(Math.floor);
+  const short = share.map((v, k) => [v - count[k], k]).sort((a, b) => b[0] - a[0]);
+  for (let left = n - sum(count, (c) => c), k = 0; left > 0; left--, k++) count[short[k][1]]++;
+  const seats = radii.flatMap((r, k) => Array.from({ length: count[k] }, (_, i) => {
+    const t = count[k] < 2 ? 0.5 : i / (count[k] - 1);
+    return { t, r, x: -r * Math.cos(Math.PI * t), y: r * Math.sin(Math.PI * t) };
+  })).sort((a, b) => a.t - b.t || (a.t < 0.5 ? b.r - a.r : a.r - b.r));
+  const apart = Math.min(...radii.map((r, k) => (count[k] > 1 ? 2 * r * Math.sin(Math.PI / (count[k] - 1) / 2) : Infinity)));
+  const dot = Math.min(n > 28 ? 0.048 : 0.056, gap * 0.46, apart * 0.46);
+  return { seats, dot, inner: radii[rows - 1] - dot };
+}
+
+/** The largest type the words in the middle can take and stay `gap` clear of
+ *  the innermost dots, whose near edge is `inner` pixels out. */
+export function middleSize(text, inner, { most = 46, under = 36, gap = 14 } = {}) {
+  for (let size = most; size > 16; size--) {
+    if (Math.hypot((String(text).length * size * 0.56) / 2, under + size * 0.74) + gap <= inner) return size;
   }
-  return bins;
+  return 16;
+}
+
+/** What became of a trade's best point, in words. */
+export function exitText(p, unit = "pct") {
+  const dp = 1, f = (v) => inUnit(v, unit, dp), bare = (v) => f(v).replace(/^[+−]/, "");
+  if (tidy(p.exit) < 0) return `was up ${f(p.best)}, ended in loss`;
+  if (Number((p.best - p.exit).toFixed(dp)) === 0) return "sold at its best";
+  return `gave back ${bare(p.best - p.exit)} of ${bare(p.best)}`;
+}
+
+/**
+ * The picked trade on a line `W` wide: entry, best and exit, and a label for
+ * each. A label stands under its mark, moves in from the card's edge, and
+ * drops a line where another is already there.
+ */
+export function exitStrip(p, unit, W, { pad = 12, char = 7.8 } = {}) {
+  const { one } = EXITS[unit], f = (v) => inUnit(v, unit, 1);
+  const lo = Math.min(-1.3 * one, p.exit - 0.4 * one), hi = Math.max(2 * one, p.best * 1.04);
+  const x = (v) => pad + 12 + ((v - lo) / (hi - lo)) * (W - pad * 2 - 24);
+  const bought = x(0), sold = x(p.exit), high = x(p.best);
+  const top = Number((p.best - p.exit).toFixed(1)) === 0;
+  const labels = [];
+  for (const [id, at, text] of [["sold", sold, `sold ${f(p.exit)}`], ...(top ? [] : [["high", high, `high ${f(p.best)}`]]), ["bought", bought, "bought"]]) {
+    const w = text.length * char, x0 = clamp(at - w / 2, 0, Math.max(0, W - w));
+    let row = 0;
+    while (labels.some((l) => l.row === row && x0 < l.x1 + 10 && x0 + w + 10 > l.x0)) row++;
+    labels.push({ id, text, x: x0 + w / 2, x0, x1: x0 + w, row });
+  }
+  return { bought, sold, high, top, labels, left: x(lo), right: x(hi) };
 }
 
 /* ---- flight paths --------------------------------------------------- */

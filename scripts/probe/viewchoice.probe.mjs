@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { test, eq, ok } from "./harness.mjs";
 import { readView, viewKeyFor, TABLE } from "@/lib/useViewChoice";
-import { HOLDING_VIEWS, LOADERS } from "@/components/journal/pictures/views";
+import { HOLDING_VIEWS, TRADE_VIEWS, LOADERS } from "@/components/journal/pictures/views";
 import { setStorageUser } from "@/lib/browserStore";
 
 const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8")
@@ -34,6 +34,13 @@ test("Depths is gone, and whoever had it open gets the table", () => {
   eq(ALLOWED.join(), "hanging,lanes"); ok(!LOADERS.depths);
 });
 
+test("whoever had the Exit map open gets Exits", () => {
+  globalThis.localStorage = working;
+  store.set("k", "map"); eq(readView("k", TRADE_VIEWS.map(([id]) => id)), "map");
+  eq(TRADE_VIEWS.map((v) => v.join(":")).join(), "flight:Paths,map:Exits,bars:Bars");
+  ok(/import\("\.\/Exits"\)/.test(String(LOADERS.map)));
+});
+
 test("two books, two accounts and two screens never share a choice", () => {
   const keys = new Set();
   for (const who of ["ann", "bea"]) {
@@ -54,7 +61,7 @@ for (const [file, table] of [["Holdings", 'className="card scroll ps-table"'], [
   const s = src(`components/journal/${file}.jsx`);
 
   test(`${file}: with the flag off, neither the switch nor a picture renders`, () => {
-    ok(/const pictured = SHOW_PICTURES && chosenView !== TABLE;/.test(s));
+    ok(/const pictured = SHOW_PICTURES && chosenView !== TABLE( && !kept)?;/.test(s));
     const before = (needle) => s.slice(Math.max(0, s.indexOf(needle) - 160), s.indexOf(needle));
     ok(/SHOW_PICTURES && \(/.test(before("<ViewSwitch")), "the switch is behind the flag");
     ok(/\bpictured && (\(|rows\.length > 0 \?|<?)/.test(before("<PictureCard")), "the picture is behind it too");
@@ -75,8 +82,9 @@ for (const [file, table] of [["Holdings", 'className="card scroll ps-table"'], [
 }
 
 test("a Table user downloads no picture", () => {
+  ok(/import\("\.\/pictures"\)/.test(src("lib/useKept.js")) && !/from "[^"]*pictures"/.test(src("lib/useKept.js")));
   const all = ["Holdings", "Trades", "pictures/PictureCard", "pictures/ViewSwitch"]
     .map((f) => src(`components/journal/${f}.jsx`)).join("\n") + src("components/journal/pictures/views.js");
-  ok(!/from "[^"]*(Hanging|Lanes|FlightPaths|ExitMap|Bars|lib\/pictures)"/.test(all),
+  ok(!/from "[^"]*(Hanging|Lanes|FlightPaths|Exits|Bars|lib\/pictures)"/.test(all),
      "pictures are reached through import() only");
 });

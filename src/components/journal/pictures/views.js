@@ -5,12 +5,12 @@
  * so somebody who stays on Table downloads none of it.
  */
 export const HOLDING_VIEWS = [["hanging", "Hanging"], ["lanes", "Lanes"]];
-export const TRADE_VIEWS = [["flight", "Paths"], ["map", "Exit map"], ["bars", "Bars"]];
+export const TRADE_VIEWS = [["flight", "Paths"], ["map", "Exits"], ["bars", "Bars"]];
 
 export const LOADERS = {
   hanging: () => import("./Hanging"),
   lanes: () => import("./Lanes"),
   flight: () => import("./FlightPaths"),
-  map: () => import("./ExitMap"),
+  map: () => import("./Exits"),
   bars: () => import("./Bars"),
 };

@@ -1,5 +1,5 @@
 /**
- * Flight paths, Exit map and Bars: every row drawn or counted, best never
+ * Paths, Exits and Bars: every row drawn or counted, best never
  * below the exit, tranches weighted, and the target slider's arithmetic.
  */
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { windowsFor } from "@/lib/flightBars";
 
 const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8")
   .replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
-const FILES = ["FlightPaths", "ExitMap", "Bars"].map((f) => src(`components/journal/pictures/${f}.jsx`));
+const FILES = ["FlightPaths", "Exits", "Bars"].map((f) => src(`components/journal/pictures/${f}.jsx`));
 
 let n = 0;
 const T = (o = {}) => ({ id: `t${n++}`, symbol: "ACME", exchange: "NSE", side: "long", status: "closed",

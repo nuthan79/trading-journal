@@ -14,6 +14,10 @@
      gains, rust for losses, brass for accents. Red and orange are not
      available at any saturation; they mean losing money here. */
   --violet:#6A4C9C;
+  /* Between a win and a loss: a trade that made money and gave most of it
+     back. Lighter than --brass, which is too near --long and --short in
+     lightness to be told from them without its hue. Fills only, never text. */
+  --amber:#D9A441;
   /* A position that has gone nowhere — the "no move" edge on Holdings. A
      finding, not missing data, so not --ink3. Blue, but bluer than the slate
      #4C6B8A the note above rejected for reading as one more green beside

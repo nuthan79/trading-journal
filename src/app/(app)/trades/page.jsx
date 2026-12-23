@@ -16,6 +16,8 @@ import { useJournal } from "../JournalContext";
  * list can be bookmarked — worth having for the one review someone comes
  * back to.
  */
+const KEPT_PARAMS = ["kept", "unit", "up", "from", "to"];
+
 function TradesInner() {
   const router = useRouter();
   const params = useSearchParams();
@@ -46,6 +48,18 @@ function TradesInner() {
         band: params.get("band") ?? undefined,
       }
     : null), [edgeKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  /* A count clicked under Exits. It joins whatever else is in the URL, since
+     the picture was drawn from trades that had already narrowed. */
+  const kept = useMemo(() => (params.get("kept")
+    ? Object.fromEntries(KEPT_PARAMS.map((k) => [k, params.get(k) ?? undefined])) : null),
+    [edgeKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const onKept = (next) => {
+    const q = new URLSearchParams(params.toString());
+    for (const k of KEPT_PARAMS) q.delete(k);
+    for (const [k, v] of Object.entries(next || {})) q.set(k, v);
+    router.push(q.size ? `/trades?${q}` : "/trades");
+  };
 
   const { all, diary, saveDiaryEntry, removeChartFromEntry,
           openEditTrade, openExitTrade, removeTrade, openNewTrade,
@@ -79,6 +93,8 @@ function TradesInner() {
       mistake={mistake}
       missing={missing}
       edge={edge}
+      kept={kept}
+      onKept={onKept}
       onClearFilter={() => router.push("/trades")}
       onAcknowledgeDuplicate={ackDuplicate}
       say={say}
