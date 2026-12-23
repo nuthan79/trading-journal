@@ -478,9 +478,9 @@ const inGroup = (p, unit, group) => {
 };
 
 export const KEPT = [
-  { id: "loss", text: "ended in loss" },
-  { id: "some", text: "gave most of it back" },
-  { id: "most", text: "kept most of it" },
+  { id: "loss", text: "Ended in loss" },
+  { id: "some", text: "Gave most of it back" },
+  { id: "most", text: "Kept most of it" },
 ];
 /** Which of the three a trade is: a loss, under half kept, half or more. */
 export const keptClass = (p) => (tidy(p.exit) < 0 ? 0 : tidy(p.exit / p.best) < 0.5 ? 1 : 2);
@@ -541,31 +541,23 @@ export function exitsShown(book, older = 0, group = 0) {
   return {
     from, to, n, older: back, group: g, groups, page, dots,
     hasOlder: from > 0, hasNewer: to < n,
-    tally: KEPT.map((_, c) => dots.filter((p) => keptClass(p) === c).length),
     kept: keptOverall(dots),
     counts: { ...book, why, shown: dots.length },
   };
 }
 
-/** The dots of one colour as a link can carry them, and the test that finds
- *  the same trades again. The ends of the stretch travel, not its number: a
- *  trade closed tomorrow would move every number by one. */
-export const keptQuery = (view, unit, c) => ({
-  kept: KEPT[c].id, unit, up: String(view.group), from: view.page[0].key, to: view.page[view.page.length - 1].key });
+/** Two trades that gave back the same are a tie, and
+ *  a tie is settled by the trade, so the order never jumps between renders. */
+const byKey = (a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+/** The dots on screen as three lists, one a colour. What was lost is read by
+ *  how much was given back, what was kept by how much there was of it. */
+export const keptLists = (dots = []) => KEPT.map((_, c) => dots.filter((p) => keptClass(p) === c)
+  .sort((a, b) => (c === 2 ? tidy(b.exit) - tidy(a.exit) : tidy(b.best - b.exit) - tidy(a.best - a.exit)) || byKey(a, b)));
 
-export function keptTest({ kept, unit, up, from, to } = {}) {
-  const c = KEPT.findIndex((k) => k.id === kept), u = EXITS[unit] ? unit : "pct", g = EXITS[u].groups[Number(up)] ? Number(up) : 0;
-  if (c < 0) return null;
-  const has = (t) => {
-    const p = tradePoints([t], u).points[0];
-    if (!p || tidy(p.best) < EXITS[u].floor || keptClass(p) !== c || !inGroup(p, u, g)) return false;
-    const key = exitKey(t);
-    return !(from && key < from) && !(to && key > to);
-  };
-  const name = EXITS[u].groups[g][0];
-  return { has, text: KEPT[c].text, group: g ? name[0].toLowerCase() + name.slice(1) : "",
-           between: from && to ? [iso(from), iso(to)] : null };
-}
+/** A figure with no plus: in these lists every best is a gain. */
+export const plain = (v, unit) => inUnit(v, unit, 1).replace("+", "");
+/** Best, then sold. */
+export const bestToSold = (p, unit) => `${plain(p.best, unit)} → ${plain(p.exit, unit)}`;
 
 /**
  * Where `n` dots sit on a half circle whose outside edge is 1 across, read
@@ -574,11 +566,14 @@ export function keptTest({ kept, unit, up, from, to } = {}) {
  *
  * SORTED BY ANGLE, which is what keeps the colours in three clean slices: the
  * next trade in order takes the next seat along, whichever row it is on.
+ *
+ * For 15 trades or more. Fewer would stand far apart round an empty half
+ * circle, and have a short arc of their own.
  */
 export function seatsFor(n) {
   if (!(n > 0)) return { seats: [], dot: 0, inner: 1 };
-  const rows = n > 110 ? 6 : n > 60 ? 5 : n > 28 ? 4 : n > 12 ? 2 : 1;
-  const outer = n > 60 ? 1 : n > 28 ? 0.88 : 0.8, gap = [0, 0.13, 0.13, 0.13, 0.13, 0.108, 0.095][rows];
+  const rows = n > 110 ? 6 : n > 60 ? 5 : n > 28 ? 4 : 2;
+  const outer = n > 60 ? 1 : n > 28 ? 0.88 : 0.8, gap = rows > 5 ? 0.095 : rows > 4 ? 0.108 : 0.13;
   const radii = Array.from({ length: rows }, (_, k) => outer - k * gap), around = sum(radii, (r) => r);
   const share = radii.map((r) => (n * r) / around), count = share.map(Math.floor);
   const short = share.map((v, k) => [v - count[k], k]).sort((a, b) => b[0] - a[0]);
@@ -599,6 +594,47 @@ export function middleSize(text, inner, { most = 46, under = 36, gap = 14 } = {}
     if (Math.hypot((String(text).length * size * 0.56) / 2, under + size * 0.74) + gap <= inner) return size;
   }
   return 16;
+}
+
+/** The most trades that get the short arc. */
+export const FEW = 14;
+
+/**
+ * The short arc: dots 48 apart between centres, above the number, in one row
+ * up to 8 and two beyond.
+ *
+ * The arc comes down until its lowest dot stands just over the number, so one
+ * trade is one dot over it and not one high above an empty space. On a phone
+ * the whole arc is drawn smaller, spacing and dots together, so what is clear
+ * at full width is clear there too.
+ */
+function shortArc(n, W, nothing) {
+  const radii = n > 8 ? [176, 130] : [152], outer = n > 8 ? Math.round((n * 176) / 306) : n;
+  const count = n > 8 ? [outer, n - outer] : [n];
+  const raw = radii.flatMap((r, k) => Array.from({ length: count[k] }, (_, i) => {
+    const t = count[k] < 2 ? 0 : i / (count[k] - 1) - 0.5, a = t * (count[k] - 1) * 2 * Math.asin(24 / r);
+    return { t, r, x: r * Math.sin(a), y: r * Math.cos(a) };
+  })).sort((a, b) => a.t - b.t || (a.t < 0 ? b.r - a.r : a.r - b.r));
+  const RING = 4, wide = Math.max(...raw.map((s) => Math.abs(s.x))) + 17;
+  const k = Math.min(1, (W / 2 - RING) / wide), r = 17 * k;
+  const size = nothing ? 32 : 40, up = 26, over = up + size * 0.74 + 18;
+  const drop = Math.max(0, Math.min(...raw.map((s) => s.y * k)) - r - over);
+  const cy = Math.ceil(Math.max(...raw.map((s) => s.y * k)) - drop + r + RING);
+  return { at: raw.map((s) => ({ x: W / 2 + s.x * k, y: cy - (s.y * k - drop) })), r, cx: W / 2, cy, H: cy + 6,
+           big: { y: cy - up, size }, small: { y: cy - 4, size: 16 } };
+}
+
+/** Everything Exits draws at a width, in pixels: the seat of each dot, their
+ *  size, the height, and the two lines of type in the middle. */
+export function exitsLayout(n, W, middle = "Nothing") {
+  if (n <= FEW) return n > 0 && W > 0 ? shortArc(n, W, middle === "Nothing") : null;
+  const { seats, dot, inner } = seatsFor(n);
+  const R = Math.min(330, W / 2 / 1.05), cx = W / 2, cy = Math.round(R * 1.055) + 4, tiny = R < 220;
+  return {
+    at: seats.map((s) => ({ x: cx + s.x * R, y: cy - s.y * R })), r: Math.max(3, dot * R), cx, cy, H: Math.round(cy + R * 0.055 + 4),
+    big: { y: cy - (tiny ? 26 : 36), size: middleSize(middle, inner * R, tiny ? { most: 34, under: 26, gap: 10 } : undefined) },
+    small: { y: cy - (tiny ? 7 : 8), size: tiny ? 13 : 16 },
+  };
 }
 
 /** What became of a trade's best point, in words. */

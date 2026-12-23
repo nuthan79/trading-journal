@@ -61,7 +61,7 @@ for (const [file, table] of [["Holdings", 'className="card scroll ps-table"'], [
   const s = src(`components/journal/${file}.jsx`);
 
   test(`${file}: with the flag off, neither the switch nor a picture renders`, () => {
-    ok(/const pictured = SHOW_PICTURES && chosenView !== TABLE( && !kept)?;/.test(s));
+    ok(/const pictured = SHOW_PICTURES && chosenView !== TABLE;/.test(s));
     const before = (needle) => s.slice(Math.max(0, s.indexOf(needle) - 160), s.indexOf(needle));
     ok(/SHOW_PICTURES && \(/.test(before("<ViewSwitch")), "the switch is behind the flag");
     ok(/\bpictured && (\(|rows\.length > 0 \?|<?)/.test(before("<PictureCard")), "the picture is behind it too");
@@ -82,7 +82,6 @@ for (const [file, table] of [["Holdings", 'className="card scroll ps-table"'], [
 }
 
 test("a Table user downloads no picture", () => {
-  ok(/import\("\.\/pictures"\)/.test(src("lib/useKept.js")) && !/from "[^"]*pictures"/.test(src("lib/useKept.js")));
   const all = ["Holdings", "Trades", "pictures/PictureCard", "pictures/ViewSwitch"]
     .map((f) => src(`components/journal/${f}.jsx`)).join("\n") + src("components/journal/pictures/views.js");
   ok(!/from "[^"]*(Hanging|Lanes|FlightPaths|Exits|Bars|lib\/pictures)"/.test(all),

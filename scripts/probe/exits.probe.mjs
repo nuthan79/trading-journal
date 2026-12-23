@@ -2,9 +2,9 @@
  * Exits: the colour, order and seat of every dot, the groups, the unit, what
  * was kept, and the trades that could not be read, named today and tomorrow.
  */
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { test, eq, ok, near } from "./harness.mjs";
-import { exitsBook, exitsShown, exitsUnit, keptClass, keptOverall, keptQuery, keptTest, exitOrder, seatsFor, middleSize,
+import { exitsBook, exitsShown, exitsUnit, keptClass, keptOverall, keptLists, bestToSold, exitsLayout, FEW, seatsFor, middleSize,
          exitText, exitStrip, setAsideUnread, tradesLine, KEPT } from "@/lib/pictures";
 import { noteUnread, unreadReader } from "@/lib/unread";
 import { measurePaths } from "@/lib/measure";
@@ -36,7 +36,7 @@ test("order: worst loss first, then the least kept, and colours never interleave
 });
 
 test("a seat for every trade, none touching, left to right", () => {
-  for (const k of [1, 7, 29, 90, 150]) {
+  for (const k of [15, 29, 90, 150]) {
     const { seats, dot, inner } = seatsFor(k); eq(seats.length, k);
     let least = Infinity;
     seats.forEach((a, i) => { ok(a.y >= -1e-9 && Math.abs(a.x) <= 1);
@@ -47,7 +47,7 @@ test("a seat for every trade, none touching, left to right", () => {
 });
 
 test("the words in the middle stay clear of the dots, on a phone too", () => {
-  for (const k of [7, 29, 49, 90, 150]) for (const [R, o] of [[330, { most: 46, under: 36, gap: 14 }], [170, { most: 34, under: 26, gap: 10 }]]) {
+  for (const k of [15, 29, 49, 90, 150]) for (const [R, o] of [[330, { most: 46, under: 36, gap: 14 }], [170, { most: 34, under: 26, gap: 10 }]]) {
     const inner = seatsFor(k).inner * R, size = middleSize("Nothing", inner, o);
     ok(Math.hypot((7 * size * 0.56) / 2, o.under + size * 0.74) + o.gap <= inner, `${k} at ${R}`); ok(size > 20);
   }
@@ -83,7 +83,7 @@ test("a book of 1,200 draws 150, and every figure is of those", () => {
   const rows = mixed(1200), v = view(rows, "pct");
   eq(v.n, 1200); eq(v.dots.length, 150); eq(v.from, 1050); eq(v.to, 1200); eq(v.hasNewer, false);
   const last = new Set(rows.slice(-150).map((t) => t.id)); ok(v.dots.every((p) => last.has(p.id)));
-  eq(v.tally.reduce((a, b) => a + b, 0), 150);
+  eq(keptLists(v.dots).reduce((a, l) => a + l.length, 0), 150);
   near(v.kept, v.dots.reduce((a, p) => a + p.exit, 0) / v.dots.reduce((a, p) => a + p.best, 0), 1e-12);
   const seen = new Set(); for (let i = 0; i < 8; i++) view(rows, "pct", i).dots.forEach((p) => seen.add(p.id));
   eq(seen.size, 1200, "Older reaches every one, once"); eq(view(rows, "pct", 99).older, 7);
@@ -98,20 +98,95 @@ test("shown and left out are every row", () => {
   const line = tradesLine(view(rows, "pct", 0, 1).counts); ok(/1 never got 5% in front\./.test(line)); ok(/in the other groups\./.test(line)); ok(/older or newer than these\./.test(line));
 });
 
-test("a count opens exactly its own trades, and still does tomorrow", () => {
+/* ---- the lists ------------------------------------------------------ */
+
+test("the three lists hold every dot once and nothing else", () => {
   const rows = [...mixed(400), T(3, 1), T(20, 9, assumed)];
-  for (const unit of ["r", "pct"]) for (const [older, g] of [[0, 0], [1, 0], [0, 2]]) {
-    const v = view(rows, unit, older, g);
-    KEPT.forEach((_, c) => {
-      if (!v.tally[c]) return;
-      const q = Object.fromEntries(new URLSearchParams(keptQuery(v, unit, c)));
-      const got = [...rows, T(40, -3, { exit_date: "2026-04-20" })].filter(keptTest(q).has).map((t) => t.id).sort().join();
-      eq(got, v.dots.filter((p) => keptClass(p) === c).map((p) => p.id).sort().join(), `${unit} ${older} ${g} ${c}`);
-    });
+  for (const unit of ["r", "pct"]) for (const older of [0, 1, 2]) for (const g of [0, 1, 2, 3]) {
+    const { dots } = view(rows, unit, older, g), lists = keptLists(dots);
+    eq(lists.length, 3); ok(lists.every((l, c) => l.every((p) => keptClass(p) === c)), "each under its own colour");
+    eq(lists.flat().map((p) => p.id).sort().join(), dots.map((p) => p.id).sort().join(), `${unit} ${older} ${g}`);
   }
-  eq(keptTest({ kept: "junk" }), null); eq(keptTest({}), null);
-  const s = src("components/journal/Trades.jsx");
-  ok(/if \(keptOnly\) r = r\.filter\(keptOnly\.has\)/.test(s)); ok(/setPicView\(TABLE\); onKept\?\.\(null\)/.test(s));
+  eq(KEPT.map((k) => k.text).join("|"), "Ended in loss|Gave most of it back|Kept most of it");
+  eq(keptLists([]).map((l) => l.length).join(), "0,0,0");
+});
+
+test("each list in its order, and a tie by the trade", () => {
+  const show = (rows) => keptLists(view(rows, "pct").dots).map((l) => l.map((p) => `${Math.round(p.best)}/${Math.round(p.exit)}`).join(" "));
+  const rows = [T(10, -9), T(50, -1), T(30, -8), T(60, 25), T(20, 1), T(90, 44), T(20, 20), T(90, 50), T(40, 38)];
+  eq(show(rows).join(" | "), "50/-1 30/-8 10/-9 | 90/44 60/25 20/1 | 90/50 40/38 20/20");
+  const odd = [333.3, 77.7, 1234.55, 9.1, 41.35, 607.9, 88.8, 512.3].map((e, i) =>
+    T(21.3 + i * 1.7, 0, { entry_price: e, stop_loss: e * 0.93, exit_price: e * (1 + (1.2 + i * 1.7) / 100) }));
+  eq(keptLists(view(odd, "pct").dots)[1].map((p) => p.id).join(), odd.map((t) => t.id).join(), "20.1 given back is 20.1, whatever the prices");
+  /* 20 given back each, 12 kept each, worked out from prices that do not divide. */
+  const tied = [T(30, 10), T(40, -1), T(35, 15), T(21, -20), T(15, 12), T(13, 12), T(33.3, 13.3), T(14, 12)];
+  const ids = (l) => keptLists(l).map((x) => x.map((p) => p.id).join()).join("|"), d = view(tied, "pct").dots;
+  eq(ids(d), ids([...d].reverse()), "whatever order they arrive in");
+  eq(keptLists(d)[1].map((p) => p.id).join(), [tied[0], tied[2], tied[6]].map((t) => t.id).join(), "ties by the trade's key");
+  eq(keptLists(d)[2].map((p) => p.id).join(), [tied[4], tied[5], tied[7]].map((t) => t.id).join());
+});
+
+test("a row reads best, then sold: one decimal, a real minus, no plus", () => {
+  const p = (b, e, u) => exitsBook([T(b * (u === "r" ? 7 : 1), e * (u === "r" ? 7 : 1))], u).list[0];
+  eq(bestToSold(p(7.1, -1.1, "r"), "r"), "7.1R → −1.1R"); eq(bestToSold(p(25.68, 8, "r"), "r"), "25.7R → 8.0R");
+  eq(bestToSold(p(41.9, 17.84, "pct"), "pct"), "41.9% → 17.8%"); eq(bestToSold(p(12, -6.8, "pct"), "pct"), "12.0% → −6.8%");
+  for (const u of ["r", "pct"]) for (const d of view(mixed(90), u).dots) ok(/^\d+\.\d(R|%) → −?\d+\.\d(R|%)$/.test(bestToSold(d, u)), bestToSold(d, u));
+});
+
+test("names and dots: hover shows, a click picks, only a clicked dot opens a list", () => {
+  const s = src("components/journal/pictures/Exits.jsx");
+  const fn = (name) => { const i = s.indexOf(`const ${name} = `); return s.slice(i, s.indexOf("\n  };", i)); };
+  ok(/onPointerEnter=\{\(e\) => \{ if \(e\.pointerType === "mouse"\) setOver\(p\.id\); \}\}/.test(s), "hover does not pick");
+  ok(/opacity: lit && p\.id !== lit \? 0\.35 : 1/.test(s) && /const lit = over &&/.test(s), "only a row fades the others");
+  ok(/setOpen/.test(fn("pickDot"))); ok(!/setOpen/.test(fn("pickRow")));
+  eq(s.split("scrollIntoView").length, 2, "one scroll in the picture"); ok(/scrollIntoView\(\{ block: "nearest", behavior: calm\(\) \? "auto" : "smooth" \}\)/.test(fn("pickRow")));
+  const keys = fn("onKey"); ok(/setSel\(/.test(keys) && !/pickDot|setOpen/.test(keys), "the keys open nothing");
+  ok(/const fresh = [^\n]*setOpen\(SHUT\)/.test(s)); ok(/setGroup\(b\.i\); fresh\(\)/.test(s)); ok(/setSel\(null\); fresh\(\)/.test(s));
+  ok(/\{l\.length > FIRST && \(/.test(s) && /FIRST = 6/.test(s)); ok(/!l\.length && [^\n]*None here/.test(s));
+  ok(s.indexOf("<Picked at") < s.indexOf('className="pic-lists"') && s.indexOf('className="pic-lists"') < s.indexOf("<TradesFoot"));
+});
+
+test("the counts open nothing: the old path is gone from the app", () => {
+  const files = readdirSync(new URL("../../src", import.meta.url), { recursive: true }).filter((f) => /\.jsx?$/.test(f));
+  ok(files.length > 100);
+  for (const f of files) ok(!/\b(onKept|keptQuery|keptTest|useKept|keptOnly|KEPT_PARAMS)\b|pic-kept/.test(readFileSync(new URL(`../../src/${f}`, import.meta.url), "utf8")), f);
+  ok(!/params\.get\("(kept|unit|up|from|to)"\)/.test(src("app/(app)/trades/page.jsx")), "an old link is the plain page");
+});
+
+/* ---- the drawing ---------------------------------------------------- */
+
+const PHONE = 280;   // the card's inside on a 360px phone, with room to spare
+test("up to 14: close together, clear of each other, the edges and the number", () => {
+  for (const W of [PHONE, 318, 700, 1182]) for (let k = 1; k <= FEW; k++) for (const big of ["Nothing", "100%", "7%"]) {
+    const l = exitsLayout(k, W, big), at = `${k} at ${W}, ${big}`; eq(l.at.length, k);
+    const words = [[big.length * l.big.size * 0.56, l.big.y - l.big.size * 0.74, l.big.y], [(big === "Nothing" ? 12 : 16) * 8.2, l.small.y - 12, l.small.y + 4]];
+    l.at.forEach((a, i) => {
+      ok(a.x - l.r >= 0 && a.x + l.r <= W && a.y - l.r >= 0 && a.y + l.r <= l.H, `inside: ${at}`);
+      l.at.slice(i + 1).forEach((b) => ok(Math.hypot(a.x - b.x, a.y - b.y) >= l.r * 2 + 2, `apart: ${at}`));
+      for (const [w, top, bottom] of words) {
+        const dx = Math.max(0, Math.abs(a.x - l.cx) - w / 2), dy = Math.max(0, top - a.y, a.y - bottom);
+        ok(Math.hypot(dx, dy) >= l.r + 4, `words: ${at}`);
+      }
+      if (i) ok(a.x >= l.at[i - 1].x - 1e-6 || k > 8, "left to right");
+    });
+    ok(Math.min(...l.at.map((a) => a.y)) - l.r <= 6, `no empty band above: ${at}`); ok(l.H - l.small.y <= 12, "nor below");
+    ok(l.r >= 9, `a dot still big enough to see: ${at}`);
+  }
+  const wide = (k) => exitsLayout(k, 700, "50%");
+  eq(wide(1).at[0].x, 350); eq(wide(1).r, 17); eq(wide(2).at[0].y, wide(2).at[1].y); near(wide(2).at[1].x - wide(2).at[0].x, 48, 0.01);
+  near(Math.hypot(wide(7).at[0].x - wide(7).at[1].x, wide(7).at[0].y - wide(7).at[1].y), 48, 0.01);
+  ok(wide(8).H < 220 && wide(14).H < 220 && wide(1).H <= 120, "the height is what the dots need");
+});
+
+test("15 to 150 are drawn exactly as before the lists came", () => {
+  /* Every seat, the radius, the hole and the height at three widths, taken from
+     the code of f895d4b. Change it only when the half circle is meant to change. */
+  let h = 5381; const add = (s) => { for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; };
+  for (const W of [318, 700, 1182]) for (let k = 15; k <= 150; k++) {
+    const l = exitsLayout(k, W), R = Math.min(330, W / 2 / 1.05);
+    add([l.H, l.r, seatsFor(k).inner * R, ...l.at.flatMap((s) => [s.x, s.y])].map((v) => v.toFixed(4)).join());
+  }
+  eq(h, 2055283457);
 });
 
 test("the picked trade: its words, and labels that never overlap or leave", () => {

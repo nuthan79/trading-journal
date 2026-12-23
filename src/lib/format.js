@@ -387,6 +387,12 @@ export function dmy(iso) {
   return `${d} ${MONTHS[m - 1]} ${String(y).slice(2)}`;
 }
 
+/** The same with the whole year, for a label that is read out. */
+export function dmyLong(iso) {
+  const short = dmy(iso);
+  return short === "—" ? short : `${short.slice(0, -2)}${String(iso).slice(0, 4)}`;
+}
+
 /**
  * The annualised-return tile, in words — label, figure, and the sentence under
  * the hover.

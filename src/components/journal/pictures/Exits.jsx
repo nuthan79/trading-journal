@@ -1,15 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { exitsBook, exitsShown, seatsFor, middleSize, keptClass, keptQuery, exitText, exitStrip, inUnit, clamp, KEPT } from "@/lib/pictures";
-import { dmy } from "@/lib/format";
+import { exitsBook, exitsShown, exitsLayout, keptClass, keptLists, bestToSold, plain, exitText, exitStrip, inUnit, clamp, KEPT } from "@/lib/pictures";
+import { dmy, dmyLong } from "@/lib/format";
 import { useWidth, calm } from "./parts";
 import TradeFrame, { TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
 /**
  * One dot a trade on a half circle, losses at the left and the best kept at
  * the right, so the three colours are three slices and their sizes are read
- * without counting.
+ * without counting. The names behind each slice are listed below it, and the
+ * list and the dots are one thing: pointing at a name finds its dot.
  *
  * NO % AND R SWITCH. The share kept is the same in both, so the switch changed
  * nothing anybody was looking at. The app picks, and says when it is %.
@@ -18,7 +19,9 @@ import TradeFrame, { TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
  * carries a bar across it, and amber is far lighter than the other two.
  */
 const FILL = ["var(--short)", "var(--amber)", "var(--long)"];
-const WIDEST = 330, REACH = 22;
+const REACH = 22, FIRST = 6, SHUT = [false, false, false];
+/* Narrower than this and a name beside its figures is a few letters. */
+const THREE = 680;
 
 const Mark = ({ c }) => (
   <svg viewBox="0 0 14 14" style={{ width: 14, height: 14, flex: "none" }} aria-hidden="true">
@@ -27,7 +30,7 @@ const Mark = ({ c }) => (
   </svg>
 );
 
-export default function Exits({ rows, onOpen, onKept, onMeasured }) {
+export default function Exits({ rows, onOpen, onMeasured }) {
   const [box, W] = useWidth();
   const book = useMemo(() => exitsBook(rows), [rows]);
   const { unit } = book;
@@ -37,7 +40,10 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
   const { dots } = view;
 
   const [sel, setSel] = useState(null);
-  const [hot, setHot] = useState(null);
+  const [hot, setHot] = useState(null);                 // the dot pointed at
+  const [over, setOver] = useState(null);               // the row pointed at, or focused by key
+  const [open, setOpen] = useState(SHUT);
+  const lists = useMemo(() => keptLists(dots), [dots]);
   const newest = dots.reduce((a, p) => (!a || p.key > a.key ? p : a), null);
   const chosen = dots.find((p) => p.id === sel) || newest;
 
@@ -46,24 +52,18 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
   const [out, setOut] = useState(calm);
   useEffect(() => { const id = setTimeout(() => setOut(true), 40); return () => clearTimeout(id); }, []);
 
-  const g = useMemo(() => {
-    if (!W) return null;
-    const { seats, dot, inner } = seatsFor(dots.length);
-    const R = Math.min(WIDEST, W / 2 / 1.05), cx = W / 2, cy = Math.round(R * 1.055) + 4;
-    return { R, cx, cy, H: Math.round(cy + R * 0.055 + 4), r: Math.max(3, dot * R), inner: inner * R,
-             at: new Map(dots.map((p, i) => [p.id, { p, x: cx + seats[i].x * R, y: cy - seats[i].y * R }])) };
-  }, [W, dots]);
-
   const big = view.kept == null ? "Nothing" : `${Math.round(view.kept * 100)}%`;
   const small = view.kept == null ? "kept overall" : "of the gain kept";
-  const tiny = g && g.R < 220;
-  const size = g ? middleSize(big, g.inner, tiny ? { most: 34, under: 26, gap: 10 } : undefined) : 0;
+  const g = useMemo(() => {
+    const l = W > 0 ? exitsLayout(dots.length, W, big) : null;
+    return l && { ...l, seat: new Map(dots.map((p, i) => [p.id, { p, ...l.at[i] }])) };
+  }, [W, dots, big]);
 
   const svg = useRef(null);
   const nearest = (e) => {
     const b = svg.current.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
     let best = null, d2 = REACH * REACH;
-    for (const s of g.at.values()) {
+    for (const s of g.seat.values()) {
       const q = (s.x - px) ** 2 + (s.y - py) ** 2;
       if (q < d2) { d2 = q; best = s.p.id; }
     }
@@ -77,10 +77,24 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
       setSel(dots[clamp(dots.indexOf(chosen) + step, 0, dots.length - 1)].id);
     } else if (e.key === "Enter" && chosen) onOpen?.(chosen.id);
   };
-  const go = (n) => { setOlder(n); setSel(null); setHot(null); };
+  const fresh = () => { setHot(null); setOver(null); setOpen(SHUT); };
+  const go = (n) => { setOlder(n); setSel(null); fresh(); };
+  /* A dot opens the list its name is hidden in. The arrow keys do not: they
+     would unroll all three on the way across. */
+  const pickDot = (id) => {
+    setSel(id);
+    const c = lists.findIndex((l) => l.findIndex((p) => p.id === id) >= FIRST);
+    if (c >= 0) setOpen((v) => v.map((was, i) => was || i === c));
+  };
+  const strip = useRef(null);
+  const pickRow = (id) => {
+    setSel(id);
+    strip.current?.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+  };
 
-  const told = hot && hot !== chosen?.id ? g?.at.get(hot) : null;
-  const seat = chosen && g?.at.get(chosen.id);
+  const told = hot && hot !== chosen?.id ? g?.seat.get(hot) : null;
+  const lit = over && g?.seat.has(over) ? over : null;
+  const ringed = lit || chosen?.id, seat = g?.seat.get(ringed);
   const say = (p) => `${p.symbol}: best ${inUnit(p.best, unit)}, out at ${inUnit(p.exit, unit)}`;
   const many = view.n > view.page.length;
   const num = (v) => v.toLocaleString("en-IN");
@@ -93,7 +107,7 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
           <div className="pic-tools pic-mid1">
             {view.groups.filter((b) => b.n > 0).map((b) => (
               <button key={b.i} type="button" className="pic-btn pic-tog" aria-pressed={view.group === b.i}
-                      onClick={() => { setGroup(b.i); setHot(null); }}>{b.name}</button>
+                      onClick={() => { setGroup(b.i); fresh(); }}>{b.name}</button>
             ))}
           </div>
         </>
@@ -107,23 +121,24 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
                aria-valuetext={`${say(chosen)}, ${exitText(chosen, unit)}`}
                onPointerMove={(e) => { const id = nearest(e); if (id !== hot) setHot(id); }}
                onPointerLeave={() => setHot(null)}
-               onClick={(e) => { const id = nearest(e); if (id) setSel(id); }}>
+               onClick={(e) => { const id = nearest(e); if (id) pickDot(id); }}>
             {view.page.map((p) => {
-              const s = out ? g.at.get(p.id) : null, c = keptClass(p);
+              const s = out ? g.seat.get(p.id) : null, c = keptClass(p);
               return (
-                <g key={p.id} className="pic-seat" style={{ transform: s ? `translate(${s.x}px, ${s.y}px)` : `translate(${g.cx}px, ${g.cy}px) scale(0)` }}>
+                <g key={p.id} className="pic-seat" style={{ transform: s ? `translate(${s.x}px, ${s.y}px)` : `translate(${g.cx}px, ${g.cy}px) scale(0)`,
+                                                                 opacity: lit && p.id !== lit ? 0.35 : 1 }}>
                   <circle r={g.r} fill={FILL[c]} />
                   {c === 0 && <line x1={-g.r * 0.45} x2={g.r * 0.45} stroke="var(--card)" strokeWidth={Math.max(1, g.r * 0.16)} />}
                 </g>
               );
             })}
             {seat && out && (
-              <g className="pic-seat" style={{ transform: `translate(${seat.x}px, ${seat.y}px)` }}>
+              <g key={ringed} className="pic-seat" pointerEvents="none" style={{ transform: `translate(${seat.x}px, ${seat.y}px)` }}>
                 <circle r={g.r + 0.5} fill="none" stroke="var(--ink)" strokeWidth={Math.min(3.5, g.r * 0.4)} />
               </g>
             )}
-            <text x={g.cx} y={g.cy - (tiny ? 26 : 36)} textAnchor="middle" style={{ fontSize: size, fontWeight: 500, fill: "var(--ink)" }}>{big}</text>
-            <text x={g.cx} y={g.cy - (tiny ? 7 : 8)} textAnchor="middle" style={{ fontSize: tiny ? 13 : 16 }}>{small}</text>
+            <text x={g.cx} y={g.big.y} textAnchor="middle" style={{ fontSize: g.big.size, fontWeight: 500, fill: "var(--ink)" }}>{big}</text>
+            <text x={g.cx} y={g.small.y} textAnchor="middle" style={{ fontSize: g.small.size }}>{small}</text>
             {told && (() => {
               const w = told.p.symbol.length * 8.8 + 16, x = clamp(told.x, w / 2 + 1, W - w / 2 - 1), up = told.y - g.r - 32 > 0;
               const y = up ? told.y - g.r - 30 : told.y + g.r + 6;
@@ -138,14 +153,6 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
         )}
         {g && dots.length > 0 && (
           <>
-            <div className="pic-kept">
-              {KEPT.map((k, c) => (
-                <button key={k.id} type="button" disabled={!view.tally[c] || !onKept} title="See these trades in the table"
-                        onClick={() => onKept(keptQuery(view, unit, c))}>
-                  <Mark c={c} /><b>{view.tally[c]}</b> <span>{k.text}</span>
-                </button>
-              ))}
-            </div>
             <div className="pic-tools pic-mid1">
               {many && <button type="button" className="pic-btn" disabled={!view.hasOlder} onClick={() => go(view.older + 1)}>Older</button>}
               <p className="pic-note" aria-live="polite">
@@ -154,7 +161,29 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
               </p>
               {many && <button type="button" className="pic-btn" disabled={!view.hasNewer} onClick={() => go(view.older - 1)}>Newer</button>}
             </div>
-            <Picked p={chosen} unit={unit} W={W} onOpen={onOpen} />
+            <Picked at={strip} p={chosen} unit={unit} W={W} onOpen={onOpen} />
+            <div className="pic-lists" data-three={W >= THREE ? 1 : 0}>
+              {lists.map((l, c) => (
+                <section key={KEPT[c].id} aria-label={`${l.length} ${KEPT[c].text}`}>
+                  <h3><b>{num(l.length)}</b> {KEPT[c].text}</h3>
+                  {!l.length && <p className="pic-note">None here</p>}
+                  {(open[c] ? l : l.slice(0, FIRST)).map((p) => (
+                    <button key={p.id} type="button" className="pic-one" aria-pressed={p.id === chosen.id} data-on={p.id === chosen.id || p.id === hot ? 1 : 0}
+                            aria-label={`${p.symbol}, best ${plain(p.best, unit)}, sold at ${plain(p.exit, unit)}, sold ${dmyLong(p.out)}`}
+                            onClick={() => pickRow(p.id)}
+                            onPointerEnter={(e) => { if (e.pointerType === "mouse") setOver(p.id); }} onPointerLeave={() => setOver(null)}
+                            onFocus={(e) => { if (e.currentTarget.matches(":focus-visible")) setOver(p.id); }} onBlur={() => setOver(null)}>
+                      <Mark c={c} /><span className="pic-one-n" title={p.symbol}>{p.symbol}</span><span className="pic-one-v">{bestToSold(p, unit)}</span>
+                    </button>
+                  ))}
+                  {l.length > FIRST && (
+                    <button type="button" className="pic-btn" aria-expanded={open[c]} onClick={() => setOpen((v) => v.map((was, i) => (i === c ? !was : was)))}>
+                      {open[c] ? "Show fewer" : `Show all ${num(l.length)}`}
+                    </button>
+                  )}
+                </section>
+              ))}
+            </div>
           </>
         )}
       </div>
@@ -163,16 +192,23 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
         .pic-map:focus { outline: none; }
         .pic-map:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
         .pic-half { margin: 10px 0 6px; }
-        .pic-seat { transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+        .pic-seat { transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1), opacity 0.2s; }
         .pic-tog[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: var(--card); }
         .pic .pic-mid1 { justify-content: center; text-align: center; margin: 6px 0; }
-        .pic-kept { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 26px; }
-        .pic-kept button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0; border: 0;
-                           background: none; color: var(--ink); font-size: 15px; }
-        .pic-kept button:disabled { color: var(--ink2); cursor: default; }
-        .pic-kept button:not(:disabled) span { text-decoration: underline; text-decoration-color: var(--grid); text-underline-offset: 4px; }
-        .pic-kept button:hover:not(:disabled) span { text-decoration-color: currentColor; }
-        .pic-picked { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--rule); }
+        .pic-lists { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px 24px; margin-top: 16px; }
+        .pic-lists[data-three="1"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .pic-lists h3 { margin: 0; padding: 0 8px 6px; font-size: 14px; font-weight: 400; }
+        .pic-lists h3 b { margin-right: 4px; font-size: 20px; font-weight: 500; }
+        .pic-lists .pic-note { padding: 0 8px; }
+        .pic-lists .pic-btn { margin-top: 8px; }
+        .pic-one { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 34px; padding: 0 8px; border: 0;
+                   border-top: 1px solid var(--rule); background: none; color: var(--ink); font-size: 13px; text-align: left; }
+        .pic-one:hover, .pic-one[data-on="1"] { background: var(--paper); }
+        .pic-one:focus-visible { outline: 2px solid var(--brass); outline-offset: -2px; }
+        .pic-one-n { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+        .pic-one-v { flex: none; white-space: nowrap; color: var(--ink2); font-variant-numeric: tabular-nums; }
+        @media (pointer: coarse) { .pic-one { min-height: 40px; } }
+        .pic-picked { scroll-margin: calc(var(--topbar-h, 0px) + 12px) 0 12px; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--rule); }
         .pic-picked > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 20px; font-size: 15px; }
         .pic-picked > div b { font-size: 17px; }
         .pic svg text.pic-lab { font-size: 14px; }
@@ -182,12 +218,12 @@ export default function Exits({ rows, onOpen, onKept, onMeasured }) {
 }
 
 /** The picked trade along one line, drawn as Lanes draws a holding. */
-function Picked({ p, unit, W, onOpen }) {
+function Picked({ at, p, unit, W, onOpen }) {
   const s = exitStrip(p, unit, W), c = FILL[keptClass(p)], y = 44;
   const a = s.high, b = s.sold, arc = !s.top && a - b > 16;
   const rows = Math.max(...s.labels.map((l) => l.row));
   return (
-    <div className="pic-picked">
+    <div className="pic-picked" ref={at}>
       <div aria-live="polite">
         <span><b>{p.symbol}</b> <span className="pic-q">sold {dmy(p.out)}</span></span>
         <span style={s.top ? { color: "var(--long)" } : undefined}>{exitText(p, unit)}</span>

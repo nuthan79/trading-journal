@@ -27,7 +27,6 @@ import SavedViews from "./SavedViews";
 import { SHOW_CHART_WALL, SHOW_MARKET_BREADTH, SHOW_PICTURES } from "@/lib/flags";
 import ChartWall from "./ChartWall";
 import { useViewChoice, TABLE } from "@/lib/useViewChoice";
-import { useKept } from "@/lib/useKept";
 import { TRADE_VIEWS } from "./pictures/views";
 import ViewSwitch from "./pictures/ViewSwitch";
 import PictureCard from "./pictures/PictureCard";
@@ -137,15 +136,12 @@ const TRADE_IDS = TRADE_VIEWS.map(([id]) => id);
 export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNew,
                                  onAttachChart, onRemoveChart, onSaveStop,
                                  filters = [], onSaveView, onDeleteView, journalName = "",
-                                 mistake = "", missing = "", edge = null, kept = null, onKept, onClearFilter,
+                                 mistake = "", missing = "", edge = null, onClearFilter,
                                  onAcknowledgeDuplicate, say, onMeasured }) {
   /* Table unless a picture was chosen here before, and always Table with the
      flag off. */
   const [chosenView, setPicView] = useViewChoice("trades", TRADE_IDS);
-  /* A count clicked under Exits shows its trades in the table without changing
-     the choice, so going back lands on the picture it came from. */
-  const pictured = SHOW_PICTURES && chosenView !== TABLE && !kept;
-  const keptOnly = useKept(kept);
+  const pictured = SHOW_PICTURES && chosenView !== TABLE;
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState({ k: "entry_date", dir: -1 });
@@ -484,8 +480,6 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
                                breadthBand: breadth.bandAt(t.entry_date),
                                idx20: trend.distanceAt(t.entry_date) }, edge));
     }
-    /* Arrives from a count under Exits: the test that coloured its dots. */
-    if (keptOnly) r = r.filter(keptOnly.has);
     /* isOpen, not status === "open" — a part-sold position is open, and
        testing the string alone dropped it out of BOTH tabs. See positions.js. */
     if (filter === "open") r = r.filter(isOpen);
@@ -523,7 +517,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         return ((isFinite(av) ? av : -1e12) - (isFinite(bv) ? bv : -1e12)) * sort.dir;
       return String(av || "").localeCompare(String(bv || "")) * sort.dir;
     });
-  }, [all, mistake, missingField, edge, keptOnly, filter, view, q, sort, sectorOf, capOf, breadth, trend]);
+  }, [all, mistake, missingField, edge, filter, view, q, sort, sectorOf, capOf, breadth, trend]);
 
   // Resolved by id against the filtered list, not held as an object: change
   // the filter or the sort while it's open and the panel follows the row,
@@ -559,10 +553,9 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
     else if (missingField) parts.push(`missing ${missingField.label}`);
     else if (edgeDesc) parts.push(`${edgeDesc.label} ${edgeDesc.value}`);
     else if (filter !== "all") parts.push(filter === "nostop" ? "no stop" : filter);
-    if (keptOnly) parts.push(keptOnly.text);
     if (q.trim()) parts.push(`matching ${q.trim()}`);
     return parts.join(" ") || "all trades";
-  }, [view, mistake, missingField, edgeDesc, keptOnly, filter, q]);
+  }, [view, mistake, missingField, edgeDesc, filter, q]);
 
   /**
    * HOW MUCH OF WHAT IS ON SCREEN ACTUALLY LANDED IN THE WINDOW.
@@ -748,24 +741,6 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
           </button>
         </div>
       )}
-      {keptOnly && (
-        <div className="tr-chip">
-          <span>
-            Closed trades that <b>{keptOnly.text}</b>
-            {keptOnly.group && <>, of those that {keptOnly.group}</>}
-            {keptOnly.between && <>, sold {dmy(keptOnly.between[0])} to {dmy(keptOnly.between[1])}</>}
-          </span>
-          <span className="tr-chip-n">{rows.length} of {all.length}</span>
-          {chosenView !== TABLE && (
-            <button className="btn ghost sm" onClick={() => onKept?.(null)}>
-              <ArrowLeft size={12} />Back
-            </button>
-          )}
-          <button className="btn ghost sm" onClick={() => { setPicView(TABLE); onKept?.(null); }}>
-            <X size={12} />Clear
-          </button>
-        </div>
-      )}
       <div className="sechead">
         {/* Ahead of the tabs, because it changes what a row LOOKS like rather
             than which rows there are — a different kind of control from the
@@ -781,7 +756,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
             drawn. The two share a wrapper so the row still has two ends. */}
         <TabsAnd extra={SHOW_PICTURES && (
           <ViewSwitch label="Show trades as" views={TRADE_VIEWS}
-                      value={pictured ? chosenView : TABLE} onChange={(id) => { setPicView(id); if (kept) onKept?.(null); }} />
+                      value={pictured ? chosenView : TABLE} onChange={setPicView} />
         )}>
         <div className="seg">
           {/**
@@ -871,7 +846,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
       ) : pictured && rows.length > 0 ? (
         /* `rows`: whatever the tabs, the search, a saved view or an arrival
            from Analysis left. With none left the table card below says so. */
-        <PictureCard view={chosenView} rows={rows} onOpen={setDetailId} onKept={onKept} onMeasured={onMeasured} />
+        <PictureCard view={chosenView} rows={rows} onOpen={setDetailId} onMeasured={onMeasured} />
       ) : (
       <div className="card scroll">
         {rows.length === 0 ? (
