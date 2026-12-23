@@ -117,16 +117,22 @@ export function placeLabels(points, { width, height, left = 0, top = 0, blocked 
  * `known` is false when only the price now is. That is not a high, it is an
  * absence of one, and no screen may call it "at its high".
  *
+ * NEVER BELOW ENTRY. It was bought at entry, so its high was at least that. A
+ * best on record at or under it only means the watching began after the fall,
+ * and the real high is not known: `why` is "below".
+ *
  * peak_mark is not read once a split has restated the trade: the restatement
  * does not touch it, so it may be a price in the old shares.
  */
 export function highOf(r) {
   const now = num(r.atR), per = num(r.riskPerShare), entry = num(r.entry_price), dir = dirOf(r);
-  if (!Number.isFinite(now) || !(per > 0) || !(entry > 0)) return { r: NaN, known: false };
+  if (!Number.isFinite(now) || !(per > 0) || !(entry > 0)) return { r: NaN, known: false, why: "none" };
   const peak = r.split_adjusted_to ? NaN : num(r.peak_mark);
   const best = num(r.mfe_r) * Math.abs(entry - num(r.stop_loss ?? r.stop));   // from entry, per share
   const seen = [peak > 0 ? ((peak - entry) * dir) / per : NaN, best / per].filter(Number.isFinite);
-  return { r: Math.max(now, ...seen), known: seen.length > 0 };
+  const high = Math.max(now, ...seen);
+  const why = !seen.length ? "none" : high > 1e-9 ? "" : "below";
+  return { r: high, known: !why, why };
 }
 
 /** Closer to the high than this is at it. */
@@ -167,6 +173,46 @@ export function clearOf(x, w, lines, gap = 6) {
   let at = x;
   for (const l of [...lines].sort((a, b) => a - b)) if (at - gap < l && at + w + gap > l) at = l + gap;
   return at;
+}
+
+/** The high in words, for a detail bar and a screen reader. */
+export const highText = (m, f) => (m.highKnown ? `high ${f(m.highR)}`
+  : m.highWhy === "below" ? "no high above entry on record" : "no high recorded yet");
+
+const LANE_CH = 7.4;
+const oneDp = (v) => inUnit(v, "r", 1);
+/**
+ * Lanes at a width: where each mark stands and where its label goes.
+ *
+ * ROOM IS MADE FOR THE LABELS rather than found for them. The right of the
+ * scale stops short of the card by the widest one, and each starts right of
+ * everything on its own row: the line, the dot, the ring, and whichever of
+ * Stop, Entry and Protect it would have crossed. On a phone the words go under
+ * the name, and only a figure past the end of the scale stands here.
+ */
+export function laneLayout(marks, W, freeAt) {
+  const small = W < 620, hi = laneTop(marks);
+  const lanes = marks.map((m) => {
+    const back = fallBack(m), high = m.highKnown ? m.highR : m.atR;
+    return { m, back, high, text: fallText(back), offLeft: m.atR < LANE_LO, offRight: high > hi };
+  });
+  const longest = (f) => Math.max(0, ...lanes.map(f));
+  const name = small ? 96 : clamp(longest((l) => l.m.symbol.length) * 8.6 + 14, 90, 150);
+  const lead = lanes.some((l) => l.offLeft) ? 58 : 12;
+  for (const l of lanes) {
+    const figure = l.offRight ? oneDp(l.high) : "";
+    l.side = small ? figure : [figure, l.text].filter(Boolean).join(" · ");
+    l.w = l.side.length * LANE_CH;
+  }
+  const room = Math.max(14, longest((l) => l.w) + 24);
+  const per = (W - name - lead - room) / (hi - LANE_LO);
+  const x = (r) => name + lead + (clamp(r, LANE_LO, hi) - LANE_LO) * per;
+  const lines = [-1, 0, freeAt].map(x);
+  for (const l of lanes) {
+    const far = Math.max(x(0), x(l.m.atR) + 7, x(l.high) + (l.back.state === "top" ? 12 : 6));
+    l.at = clearOf(far + 6, l.w, lines);
+  }
+  return { small, x, per, lanes, name };
 }
 
 /**
@@ -215,6 +261,9 @@ export function holdingMarks(rows = []) {
          on record leaves the stock without one. */
       highR: highKnown ? weigh((r) => highs.get(r).r, risk) : NaN,
       highKnown,
+      /* Why not, where it is not: a buy whose best on record is below its own
+         entry says more than one with nothing recorded. */
+      highWhy: highKnown ? "" : lots.some((r) => highs.get(r).why === "below") ? "below" : "none",
       /* How far the stop is from entry, in the direction of the trade: −7 is
          a stop 7% below a long's entry, +3 one already moved into profit. */
       stopPct: everyStop

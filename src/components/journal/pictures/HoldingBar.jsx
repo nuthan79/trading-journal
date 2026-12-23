@@ -2,7 +2,7 @@
 
 import Money from "@/components/Money";
 import { rfmt } from "@/lib/format";
-import { fallBack } from "@/lib/pictures";
+import { fallBack, highText } from "@/lib/pictures";
 import { Fact } from "./parts";
 
 const tone = (v) => (v < 0 ? "neg" : v > 0 ? "pos" : "");
@@ -13,11 +13,11 @@ export default function HoldingBar({ m }) {
   return (
     <div className="pic-bar" aria-live="polite">
       <b>{m.symbol}</b>
-      {m.highKnown ? <Fact k="High" tone={tone(m.highR)}>{rfmt(m.highR)}</Fact> : <span className="pic-q">no high recorded yet</span>}
+      {m.highKnown ? <Fact k="High" tone={tone(m.highR)}>{rfmt(m.highR)}</Fact> : <span className="pic-q">{highText(m)}</span>}
       <Fact k="Now at" tone={tone(m.atR)}>{rfmt(m.atR)}</Fact>
       {back.state === "top" && <b>At its high</b>}
       {back.state === "gave" && <span><Fact k="Gave back">{back.by.toFixed(2)}R</Fact><span className="pic-q">, {Math.round(back.share)}% of the best gain</span></span>}
-      {back.state === "fell" && <span><Fact k={m.highR > 0 ? "Was in profit, now a loss. Fell" : "Fell"} tone="neg">{back.by.toFixed(2)}R</Fact></span>}
+      {back.state === "fell" && <span><Fact k="Was in profit, now a loss. Fell" tone="neg">{back.by.toFixed(2)}R</Fact></span>}
       <Fact k="Unrealised" tone={tone(m.unrealised)}><Money v={m.unrealised} /></Fact>
       <Fact k="Planned loss">{m.planned > 0 ? <Money v={m.planned} /> : "none left"}</Fact>
       <Fact k="Beyond plan">{m.beyond > 0 ? <Money v={m.beyond} /> : "none"}</Fact>

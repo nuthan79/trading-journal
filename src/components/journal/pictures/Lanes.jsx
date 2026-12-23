@@ -3,20 +3,15 @@
 import { useMemo, useState } from "react";
 import { money, rfmt } from "@/lib/format";
 import { FREE_AT_R } from "@/lib/path";
-import { holdingMarks, holdingsShown, holdingsLine, fallBack, fallText, journeyAt, clearOf, laneTop,
-         LANE_LO, LANE_MOST, clamp } from "@/lib/pictures";
+import { holdingMarks, holdingsShown, holdingsLine, laneLayout, highText, journeyAt, LANE_LO, LANE_MOST } from "@/lib/pictures";
 import HoldingBar from "./HoldingBar";
 import { useWidth, usePlay, press } from "./parts";
 
 /**
  * One row a holding on one R scale, worst first: the high it reached, where
  * it stands now, and the fall between them.
- *
- * ROOM IS MADE FOR THE LABELS rather than found for them. The right of the
- * scale stops short of the card by the widest label, so there is always a
- * clear place beside the high; on a phone they go under the names instead.
  */
-const ROW = 46, TOP = 38, CH = 7.4;
+const ROW = 46, TOP = 38;
 
 export default function Lanes({ rows }) {
   const [box, W] = useWidth();
@@ -32,28 +27,7 @@ export default function Lanes({ rows }) {
 
   const g = useMemo(() => {
     if (!W || !shown.length) return null;
-    const small = W < 620, hi = laneTop(shown);
-    const lanes = shown.map((m) => {
-      const back = fallBack(m), high = m.highKnown ? m.highR : m.atR;
-      return { m, back, high, text: fallText(back), offLeft: m.atR < LANE_LO, offRight: high > hi };
-    });
-    const longest = (f) => Math.max(0, ...lanes.map(f));
-    const name = small ? 96 : clamp(longest((l) => l.m.symbol.length) * 8.6 + 14, 90, 150);
-    const lead = lanes.some((l) => l.offLeft) ? 58 : 12;
-    /* What stands right of the furthest mark: its label, and its figure when
-       it is past the end. */
-    const tail = lanes.some((l) => l.offRight) ? 62 : 0;
-    const room = small ? Math.max(14, tail) : 20 + tail + longest((l) => l.text.length) * CH;
-    const per = (W - name - lead - room) / (hi - LANE_LO);
-    const x = (r) => name + lead + (clamp(r, LANE_LO, hi) - LANE_LO) * per;
-    const lines = [-1, 0, FREE_AT_R].map(x);
-    for (const l of lanes) {
-      const figure = l.offRight ? `${rfmt(l.high).replace(/(\.\d)\d/, "$1")}` : "";
-      l.side = small ? figure : [figure, l.text].filter(Boolean).join(" · ");
-      l.w = l.side.length * CH;
-      l.at = clearOf(x(l.high) + (l.back.state === "top" ? 17 : l.high === l.m.atR ? 13 : 12), l.w, lines);
-    }
-    return { small, x, per, lanes, name, H: TOP + ROW * lanes.length + 1 };
+    return { ...laneLayout(shown, W, FREE_AT_R), H: TOP + ROW * shown.length + 1 };
   }, [W, shown]);
 
   const base = TOP + ROW * shown.length;
@@ -102,7 +76,7 @@ export default function Lanes({ rows }) {
               const on = chosen?.symbol === m.symbol;
               return (
                 <g key={m.symbol} className="pic-hit"
-                   {...press(`${m.symbol}, now ${rfmt(m.atR)}, ${m.highKnown ? `high ${rfmt(m.highR)}, ${text}` : "no high recorded yet"}, ${money(m.unrealised)}`, () => setSel(m.symbol), on)}>
+                   {...press(`${m.symbol}, now ${rfmt(m.atR)}, ${highText(m, rfmt)}${text ? `, ${text}` : ""}, ${money(m.unrealised)}`, () => setSel(m.symbol), on)}>
                   <rect className="pic-ring" x="0.5" y={top + 0.5} width={W - 1} height={ROW - 1} strokeWidth="0"
                         style={{ fill: on ? "color-mix(in srgb, var(--ink) 7%, transparent)" : "transparent" }} />
                   <line x1="0" x2={W} y1={top} y2={top} stroke="var(--rule)" />

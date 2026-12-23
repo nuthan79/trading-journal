@@ -5,7 +5,7 @@
 import { readFileSync } from "node:fs";
 import { test, eq, ok, near } from "./harness.mjs";
 import { holdingMarks, holdingsShown, holdingsLine, ifSold, axisRange, ticks, placeLabels, parkedLine,
-         highOf, fallBack, fallText, laneTop, journeyAt, clearOf } from "@/lib/pictures";
+         highOf, fallBack, fallText, laneTop, laneLayout, highText, journeyAt, clearOf } from "@/lib/pictures";
 import { deploymentSeries } from "@/lib/deployment";
 
 const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8")
@@ -134,7 +134,7 @@ test("with only the price now there is no high, and it is not at one", () => {
   const [m] = holdingMarks([row({ mark: 130 })]);
   eq(m.highKnown, false); ok(Number.isNaN(m.highR)); eq(fallBack(m).state, "none"); eq(fallText(fallBack(m)), "");
   eq(highOf(row({ mark: 11, peak_mark: 1300, split_adjusted_to: "2026-05-01" })).known, false, "a peak in the old shares");
-  ok(/no high recorded yet/.test(src("components/journal/pictures/HoldingBar.jsx")));
+  eq(highText(m), "no high recorded yet"); ok(/\{highText\(m\)\}/.test(src("components/journal/pictures/HoldingBar.jsx")));
 });
 
 test("two buys: the high is weighted by risk, as now is", () => {
@@ -143,6 +143,36 @@ test("two buys: the high is weighted by risk, as now is", () => {
   near(m.highR, (3 * 100 + 1 * 600) / 700, 1e-9); near(m.atR, (0.5 * 100 - 0.25 * 600) / 700, 1e-9);
   ok(m.highR >= m.atR);
   eq(holdingMarks([a, row({ mark: 105 })])[0].highKnown, false, "one buy with none, and the stock has none");
+});
+
+test("a best on record below entry is not the high", () => {
+  const ptc = holdingMarks([row({ mark: 45.5, mfe_r: -3.78 })])[0];
+  eq(ptc.highKnown, false); ok(Number.isNaN(ptc.highR)); eq(fallText(fallBack(ptc)), ""); eq(highText(ptc), "no high above entry on record");
+  const short = { side: "short", stop: 110, stop_loss: 110 };
+  eq(highOf(row({ ...short, mark: 130, peak_mark: 104 })).known, false, "a short's best above its entry");
+  eq(highOf(row({ ...short, mark: 130, peak_mark: 97 })).known, true);
+  eq(highOf(row({ mark: 80, peak_mark: 100 })).known, false, "bought at the best on record: at entry is not above it");
+  const h = highOf(row({ mark: 80, peak_mark: 104 })); eq(h.known, true); near(h.r, 0.4, 1e-9);
+  near(highOf(row({ mark: 105, peak_mark: 98 })).r, 0.5, 1e-9, "watched from below, and since risen past entry");
+  /* Each on its own entry: 95 is above the second buy's and below the first's. */
+  const two = holdingMarks([row({ mark: 85, peak_mark: 95 }), row({ entry_price: 90, stop: 80, stop_loss: 80, mark: 85, peak_mark: 95 })])[0];
+  eq(two.highKnown, false); eq(two.highWhy, "below"); eq(fallBack(two).state, "none");
+});
+
+test("a label touches no line, dot, ring or edge, at any width", () => {
+  const M = (atR, highR = NaN) => ({ symbol: "RATNAMANI", atR, highR, highKnown: Number.isFinite(highR) });
+  const sets = [[M(-5.5), M(-1.7, 0.02), M(-3.9, 0.4), M(-4, 1.6)], [M(0.1, 0.6), M(1.2, 1.45), M(-0.9, 1.49), M(0, 0.3), M(-0.05, 0.2)],
+    [M(5, 5.05), M(-8, 12), M(11, 11), M(20, 45), M(9), M(-12)], [M(1.44, 1.5), M(1.3, 1.32)]];
+  for (const marks of sets) for (const W of [340, 700, 1180, 1400]) {
+    const g = laneLayout(marks, W, 1.5);
+    for (const l of g.lanes) {
+      if (!l.side) continue;
+      const a = l.at, b = l.at + l.w, where = `${l.side} at ${W}`;
+      ok(b <= W, `${where} leaves the card`);
+      ok(a > Math.max(g.x(0), g.x(l.m.atR) + 7, g.x(l.high) + 5), `${where} is on its own line or mark`);
+      for (const v of [-1, 0, 1.5]) ok(b < g.x(v) || a > g.x(v), `${where} crosses ${v}`);
+    }
+  }
 });
 
 test("gave back, fell, and at its high", () => {
