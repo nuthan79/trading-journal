@@ -150,7 +150,7 @@ test("Setup sends the one MTF setting there is, and only when it changed", () =>
 
 test("an old Setup draft still opens with the MTF fields filled in", () => {
   const s = read("components/journal/SettingsSheet.jsx");
-  ok(/mtf_in_pnl: mtfNow\._mtfInPnl,\s*\.\.\.\(persisted\?\.s \|\| \{\}\),/.test(s),
+  ok(/mtf_in_pnl: mtfNow\._mtfInPnl,[^{}]*?\s\.\.\.\(persisted\?\.s \|\| \{\}\),/.test(s),
     "defaults first, the draft laid over them");
 });
 

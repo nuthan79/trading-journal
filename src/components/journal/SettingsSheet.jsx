@@ -5,6 +5,8 @@ import { X, Check, Upload, Ruler } from "lucide-react";
 import { BROKER_PRESETS, US_BROKER_PRESETS, mergeConfig, mergeUsConfig } from "@/lib/charges";
 import { useAutosave, loadDraft, DRAFT_KEYS } from "@/lib/useAutosave";
 import { mtfPrefs } from "@/lib/mtf";
+import { hasIndexTrend } from "@/lib/indexTrend";
+import { rulePrefs, rulePatch, lineFrom, LINE_LIMIT } from "@/lib/marketRule";
 import { SHOW_SETUP_TRADES } from "@/lib/flags";
 import OwnSetups from "./OwnSetups";
 import { regionSettings, regionSettingsPatch, hasMtf, region as regionInfo,
@@ -42,6 +44,7 @@ export default function SettingsSheet({ profile, onSave, onClose, onNavigate,
   /* What the MTF settings are now — the profile's, or the defaults a profile
      without them (before migration 050) is calculated with. */
   const mtfNow = mtfPrefs(profile);
+  const ruleNow = rulePrefs(profile);
   /* The draft is laid OVER these, so a Setup draft saved before the MTF fields
      existed still opens with them filled in rather than blank. */
   const [s, setS] = useState({
@@ -49,6 +52,8 @@ export default function SettingsSheet({ profile, onSave, onClose, onNavigate,
     account_size: String(mine.account_size ?? ""),
     default_risk_pct: String(mine.default_risk_pct ?? ""),
     mtf_in_pnl: mtfNow._mtfInPnl,
+    market_rule: ruleNow.on,
+    market_rule_line: String(ruleNow.line),
     ...(persisted?.s || {}),
   });
   /* The charge config of THIS book: India's statutory-plus-brokerage shape,
@@ -100,6 +105,7 @@ export default function SettingsSheet({ profile, onSave, onClose, onNavigate,
          * never touched.
          */
         ...(inPnl !== mtfNow._mtfInPnl ? { mtf_in_pnl: inPnl } : {}),
+        ...rulePatch(profile, { on: s.market_rule === true, line: s.market_rule_line }),
       });
       clearDraft();
       onClose();
@@ -218,6 +224,31 @@ export default function SettingsSheet({ profile, onSave, onClose, onNavigate,
                 </span>
               </label>
             </div>
+          </div>
+          )}
+
+          {/* India only: the rule reads the Nifty Smallcap 250. */}
+          {hasIndexTrend(bookRegion) && (
+          <div style={{ borderTop: "1px solid var(--rule)", paddingTop: 18 }}>
+            <div className="eyebrow" style={{ marginBottom: 8 }}>Market rule</div>
+            <div className="st-choice">
+              <label>
+                <input type="checkbox" checked={s.market_rule === true}
+                       onChange={(e) => setS((p) => ({ ...p, market_rule: e.target.checked }))} />
+                <span>
+                  <b>Show my market rule on the Dashboard</b>
+                  <i>Says to press when the Smallcap 250 is at or above your line over its 20 SMA, and to trade light below it.</i>
+                </span>
+              </label>
+            </div>
+            {s.market_rule === true && (
+              <label className="f" style={{ marginTop: 12 }}><span>Your line, % above the 20 SMA</span>
+                <input className="in" inputMode="decimal" value={s.market_rule_line} onChange={set("market_rule_line")} />
+                {lineFrom(s.market_rule_line) === null && (
+                  <div className="hint">Enter a number between −{LINE_LIMIT} and {LINE_LIMIT}. Until then the line stays at {ruleNow.line}%.</div>
+                )}
+              </label>
+            )}
           </div>
           )}
 

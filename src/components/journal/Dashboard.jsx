@@ -7,6 +7,7 @@ import HeadlineNumbers from "./HeadlineNumbers";
 import MonthlyReturns from "./MonthlyReturns";
 import ProfitConcentration from "./ProfitConcentration";
 import FirstWeek from "./FirstWeek";
+import MarketGauge from "./MarketGauge";
 
 /**
  * How the system has done. What it is exposed to right now lives on Holdings,
@@ -15,7 +16,7 @@ import FirstWeek from "./FirstWeek";
  * win rate there counted every closed trade, the tile weighted the twelve with
  * a stop, and two different 'win rate's on one screen is worse than one.
  */
-export default function Dashboard({ closed, banking = [], accountSize, diary, flows, firstWeek }) {
+export default function Dashboard({ closed, banking = [], accountSize, diary, flows, firstWeek, gauge }) {
   const lastEntry = diary[0];
 
   return (
@@ -24,6 +25,9 @@ export default function Dashboard({ closed, banking = [], accountSize, diary, fl
           than a summary of trades that are mostly sample data. It removes
           itself once the three steps are done or two weeks have passed. */}
       {firstWeek && <FirstWeek {...firstWeek} />}
+
+      {/* Draws nothing unless the user switched their market rule on. */}
+      {gauge && <MarketGauge {...gauge} flows={flows} />}
 
       <div className="sec"><Summary closed={closed} banking={banking} openingCapital={accountSize} flows={flows} /></div>
 

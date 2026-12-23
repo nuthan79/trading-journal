@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { apiFetch } from "@/lib/db";
+import { useIndexStrip } from "@/lib/indexStrip";
 
 /**
  * The market in one line, under the header on every screen.
@@ -19,11 +19,10 @@ import { apiFetch } from "@/lib/db";
  * read and its hover opened. Anyone whose system asks for reduced motion gets
  * the still row back, scrollable by hand.
  *
- * Refreshed every five minutes while the tab is visible — the same window
- * the server caches for, so a refresh never asks Yahoo twice.
+ * The readings come from lib/indexStrip.js, which keeps one copy for this and
+ * the Dashboard gauge and refreshes it every five minutes.
  */
 
-const REFRESH_MS = 5 * 60 * 1000;
 const SPEED_PX = 40;          // per second — slow enough to read on the move
 
 const REGIME = {
@@ -41,25 +40,7 @@ export const level = (v) => (Number.isFinite(v)
 const tone = (v) => (v > 0 ? "pos" : v < 0 ? "neg" : "");
 
 export default function MarketStrip({ book = "IN" }) {
-  const [data, setData] = useState(null);
-
-  useEffect(() => {
-    let alive = true;
-    const load = async () => {
-      if (typeof document !== "undefined" && document.hidden) return;
-      try {
-        const res = await apiFetch(`/api/indices?book=${encodeURIComponent(book)}`);
-        const json = await res.json();
-        if (alive && Array.isArray(json?.items)) setData(json);
-      } catch { /* the strip is a courtesy; a failed fetch leaves the last one up */ }
-    };
-    load();
-    const id = setInterval(load, REFRESH_MS);
-    const onShow = () => { if (!document.hidden) load(); };
-    document.addEventListener("visibilitychange", onShow);
-    return () => { alive = false; clearInterval(id); document.removeEventListener("visibilitychange", onShow); };
-  }, [book]);
-
+  const data = useIndexStrip(book);
   const items = (data?.items || []).filter((x) => x && !x.error);
 
   /* Speed by distance, not by time: one copy of the row crosses at a steady

@@ -68,7 +68,8 @@ test("one request for every index, cached as long as the strip waits", () => {
   const route = read("app/api/indices/route.js");
   ok(/s-maxage=300/.test(route), "five minutes at the edge");
   ok(/return \{ key, name, error: err\.message \}/.test(route), "one index failing does not fail the strip");
-  const c = read("components/MarketStrip.jsx");
+  const c = read("lib/indexStrip.js");
+  ok(/useIndexStrip\(book\)/.test(read("components/MarketStrip.jsx")), "the strip reads the shared copy");
   ok(/const REFRESH_MS = 5 \* 60 \* 1000;/.test(c), "and the strip asks no more often than that");
   ok(/document\.hidden\) return;/.test(c), "nor while the tab is in the background");
 });
