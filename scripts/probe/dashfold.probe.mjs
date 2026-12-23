@@ -39,6 +39,19 @@ test("with a part-sold position, the paragraph and the tile agree on net P&L", (
   near(para, tile, 0.01, "the paragraph must say the same rupees");
 });
 
+test("and on the worst fall, as a share of capital", () => {
+  /* A loss banked from a part-sold holding, on 1 L of capital: finished
+     positions alone fall less. */
+  const bad = mk({ ...PART, id: "bad", exits: [{ exit_date: "2026-09-14", quantity: 40, price: 60, charges: 0 }] });
+  const lost = mk({ ...DONE, id: "lost", exit_date: "2026-09-13", exit_price: 95,
+    exits: [{ exit_date: "2026-09-13", quantity: 100, price: 95, charges: 0 }] });
+  const opts = { openingCapital: 1e5, banking: [DONE, lost, bad] };
+  const tile = headline([DONE, lost], opts).maxDDPct, para = summaryParts([DONE, lost], opts);
+  near(para.maxDDPct, tile, 1e-9);
+  ok(tile > summaryParts([DONE, lost], { openingCapital: 1e5 }).maxDDPct + 1, "the part-sold loss is in it");
+  near(para.maxDD, 0.5, 1e-9, "in R it stays on finished positions");
+});
+
 test("the verdict figures in the paragraph stay on finished positions", () => {
   /* Only the money widens. A part-sold position has not earned a vote on
      the win rate, exactly as on the tile. */

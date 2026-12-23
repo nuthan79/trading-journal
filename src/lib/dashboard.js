@@ -225,8 +225,9 @@ export function summaryParts(closed, { openingCapital = 0, flows = [], banking =
    * leaves out what was banked from positions still partly held, so on a book
    * with a part-sold position the paragraph printed one rupee total and the
    * tile below it another. `banking` is that fuller list — the one headline()
-   * already reads — and only the money comes from it: the drawdown and the
-   * verdict figures stay on finished positions, as everywhere else.
+   * already reads — and the money comes from it, the drawdown as a share of
+   * capital included. The drawdown in R and the verdict figures stay on
+   * finished positions, as everywhere else.
    */
   const money = banking?.length
     ? equityCurve(banking, { openingCapital, flows })
@@ -267,7 +268,8 @@ export function summaryParts(closed, { openingCapital = 0, flows = [], banking =
     winRate: s.winRate,
     totalR: s.totalR,
     maxDD: s.maxDD,
-    maxDDPct: eq.maxDDPct,
+    /* Of capital, so of the money curve, as the Max DD (%) tile is. */
+    maxDDPct: money.maxDDPct,
     worstStreak: s.worstL,
     greenMonths: months.green,
     totalMonths: months.total,
