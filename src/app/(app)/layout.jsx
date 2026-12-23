@@ -31,6 +31,7 @@ import ProfileSheet from "@/components/journal/ProfileSheet";
 import AccountMenu from "@/components/journal/AccountMenu";
 import { listenForErrors } from "@/lib/errors";
 import { pageEvent } from "@/lib/pageEvents";
+import { startSession } from "@/lib/startSession";
 import { isPreset, presetIndex, presetDataUri } from "@/lib/avatars";
 import { buildDemo } from "@/lib/demo";
 import DemoBanner from "@/components/journal/DemoBanner";
@@ -131,6 +132,7 @@ export default function AppLayout({ children }) {
   // ---- auth + onboarding gate (moved from the old root page.jsx) --------
   const [session, setSession] = useState(null);
   const [booted, setBooted] = useState(false);
+  const [bootStuck, setBootStuck] = useState(false);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -189,21 +191,16 @@ export default function AppLayout({ children }) {
   // handler, and a promise nobody caught. Mounted once for the whole app.
   useEffect(() => listenForErrors(), []);
 
-  useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setBooted(true);
-    });
-    const { data: sub } = supabase.auth.onAuthStateChange((e, s) => {
-      // SIGNED_IN only. INITIAL_SESSION fires for a session restored from
-      // storage on every page load, and TOKEN_REFRESHED whenever the token
-      // rolls over — counting either would report a handful of regulars as
-      // hundreds of sign-ins and make the funnel look far better than it is.
-      if (e === "SIGNED_IN") pageEvent("signed_in");
-      setSession(s);
-    });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+  /* Bounded, and a failure is never read as signed out — see startSession. */
+  useEffect(() => startSession(supabase.auth, {
+    onReady: (s) => { setSession(s); setBooted(true); },
+    onStuck: () => setBootStuck(true),
+    // SIGNED_IN only. INITIAL_SESSION fires for a session restored from
+    // storage on every page load, and TOKEN_REFRESHED whenever the token
+    // rolls over — counting either would report a handful of regulars as
+    // hundreds of sign-ins and make the funnel look far better than it is.
+    onEvent: (e) => { if (e === "SIGNED_IN") pageEvent("signed_in"); },
+  }), []);
 
   /**
    * The profile, fetched once per signed-in user.
@@ -1066,7 +1063,14 @@ export default function AppLayout({ children }) {
 
   // ---- gate states (no topbar/tabs — user isn't in the app yet) ---------
   if (!booted) {
-    return <div className="wrap"><div className="eyebrow">Starting up</div></div>;
+    if (!bootStuck) return <div className="wrap"><div className="eyebrow">Starting up</div></div>;
+    return (
+      <div className="wrap">
+        <div className="eyebrow">Still connecting</div>
+        <button className="btn ghost sm" style={{ marginTop: 12 }}
+                onClick={() => window.location.reload()}>Try again</button>
+      </div>
+    );
   }
 
   // Signed out is the marketing page now, with the same form inside it. It
