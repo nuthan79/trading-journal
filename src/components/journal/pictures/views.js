@@ -4,7 +4,11 @@
  * without pulling anything in: the import() runs only once a view is chosen,
  * so somebody who stays on Table downloads none of it.
  */
-export const HOLDING_VIEWS = [];
+export const HOLDING_VIEWS = [["depths", "Depths"], ["hanging", "Hanging"], ["lanes", "Lanes"]];
 export const TRADE_VIEWS = [];
 
-export const LOADERS = {};
+export const LOADERS = {
+  depths: () => import("./Depths"),
+  hanging: () => import("./Hanging"),
+  lanes: () => import("./Lanes"),
+};
