@@ -128,7 +128,7 @@ const TAB_LABEL = { open: "Open", closed: "Closed", winners: "Winners", losers: 
 
 /* The tabs alone, exactly as they were, when there is nothing beside them. */
 const TabsAnd = ({ extra, children }) => (extra
-  ? <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px", alignItems: "center" }}>{children}{extra}</div>
+  ? <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 6px", alignItems: "center" }}>{children}{extra}</div>
   : children);
 
 const TRADE_IDS = TRADE_VIEWS.map(([id]) => id);
@@ -780,7 +780,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         </TabsAnd>
         {/* Wraps only over a picture: a picture must fit a phone, and the
             table's own row stays as it always was. */}
-        <div style={{ display: "flex", gap: 8, alignItems: "center", ...(pictured ? { flexWrap: "wrap" } : null) }}>
+        <div style={{ display: "flex", gap: 6, alignItems: "center", ...(pictured ? { flexWrap: "wrap" } : null) }}>
           {/**
             * THE TABS STAY VISIBLE; ONLY THE SAVED ONES GO IN A MENU.
             *
@@ -1283,7 +1283,8 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         .tr-cap { font-size: 12px; white-space: nowrap; }
         .tr-sect { font-size: 12px; min-width: 104px; max-width: 150px;
                    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .tr-search { position: relative; width: 180px; }
+        /* 130 keeps every tab and this whole row on one line at 1440. */
+        .tr-search { position: relative; width: 130px; }
         .tr-search .in {
           padding: 6px 28px 6px 10px; font-size: 13px;
         }
