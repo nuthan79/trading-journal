@@ -1353,14 +1353,6 @@ export default function Review({ closed, stats, all, diary, onMeasured }) {
   }, [result]);
 
   /**
-   * One sentence about the whole record, above everything.
-   *
-   * The screen used to open on a market-regime strip and a list of empty
-   * fields — housekeeping — and left the reader to assemble a verdict from
-   * eleven cards sorted by severity. Every finding said something true and
-   * nothing said what the record amounted to.
-   */
-  /**
    * WHICH GROUPS ARE OPEN. Every finding the record supports used to render at
    * once — Critical, Warning, Watch and Good, up to a dozen cards. Critical and
    * Warning are what to act on and stay open; Watch and Good fold to a count
@@ -1373,11 +1365,6 @@ export default function Review({ closed, stats, all, diary, onMeasured }) {
   const groupOpen = (k) => opened[k] ?? (k === "critical" || k === "warning");
   const FOLDED_LABEL = { watch: "to watch", good: "going well", critical: "critical", warning: "warnings" };
 
-  const thesis = useMemo(
-    () => reviewThesis(closed, result.findings, stats),
-    [closed, result, stats]
-  );
-
   /**
    * The process view, and the week measured against it.
    *
@@ -1389,6 +1376,20 @@ export default function Review({ closed, stats, all, diary, onMeasured }) {
   const process = useMemo(
     () => processStages(closed, result.findings),
     [closed, result]
+  );
+  /**
+   * One sentence about the whole record, above everything.
+   *
+   * The screen used to open on a market-regime strip and a list of empty
+   * fields — housekeeping — and left the reader to assemble a verdict from
+   * eleven cards sorted by severity. Every finding said something true and
+   * nothing said what the record amounted to.
+   *
+   * Worked out after the stages, so it can name the bottleneck they found.
+   */
+  const thesis = useMemo(
+    () => reviewThesis(closed, result.findings, stats, process?.bottleneck),
+    [closed, result, stats, process]
   );
   const week = useMemo(
     () => recentCompliance(closed, { days: 7, asOf: new Date() }),

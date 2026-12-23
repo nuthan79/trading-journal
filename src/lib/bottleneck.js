@@ -390,13 +390,18 @@ export function processStages(closed = [], findings = []) {
        *
        * Only claimed where the recent window actually ran. A lifetime cost of
        * zero says nothing about lately.
+       *
+       * AND THE REVERSE. A good finding over a cost against you used to read
+       * "Solid", list the stage under "Holding up", and name it the bottleneck
+       * — three answers on one screen. The number is the evidence, so the
+       * stage is leaking.
        */
       state: dark ? "unmeasured"
         : (cost.basis === "recent" && cost.costR != null && cost.costR >= 0 &&
            worst && (worst.severity === "critical" || worst.severity === "warning" ||
                      worst.severity === "watch"))
           ? "improving"
-        : worst ? (worst.severity === "good" ? "solid"
+        : worst ? (worst.severity === "good" ? (cost.costR < 0 ? "weak" : "solid")
                  : worst.severity === "watch" ? "watch" : "weak")
         : cost.costR != null ? "measured" : "quiet",
       severity: worst?.severity || null,

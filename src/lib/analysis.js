@@ -2890,7 +2890,7 @@ function overWindows(run, closed, recent) {
  * worse than no sentence: it is the one part of the screen somebody will quote
  * back to themselves.
  */
-export function reviewThesis(closed, findings, stats) {
+export function reviewThesis(closed, findings, stats, bottleneck = null) {
   const withR = closed.filter((t) => isFinite(t.r));
   if (withR.length < 12) return null;
 
@@ -2932,9 +2932,18 @@ export function reviewThesis(closed, findings, stats) {
     "adverse-excursion": "how much your winners had to survive first",
     "revenge-cadence": "how soon you re-enter",
   };
+  /* The three stages bottleneck.js can cost, each in the words its own
+     finding already uses. */
+  const STAGE_SUBJECTS = {
+    "risk-control": SUBJECTS["stop-discipline"],
+    sizing: SUBJECTS["risk-escalation"],
+    exit: SUBJECTS["exit-method"],
+  };
   const worst = findings.find((f) => f.severity === "critical")
              || findings.find((f) => f.severity === "warning");
-  const subject = worst ? SUBJECTS[worst.id] : null;
+  /* A costed bottleneck wins: the line under this one names it, and the two
+     naming different things is the page arguing with itself. */
+  const subject = STAGE_SUBJECTS[bottleneck?.key] || (worst ? SUBJECTS[worst.id] : null);
 
   return {
     thin,
