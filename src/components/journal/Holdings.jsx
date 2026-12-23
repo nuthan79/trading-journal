@@ -18,7 +18,11 @@ import ColumnPicker from "./ColumnPicker";
 import Money from "@/components/Money";
 import { pastStop } from "@/lib/holdings";
 import { downloadCsv } from "@/lib/csv";
-import { SHOW_HOLDINGS_CSV } from "@/lib/flags";
+import { SHOW_HOLDINGS_CSV, SHOW_PICTURES } from "@/lib/flags";
+import { useViewChoice, TABLE } from "@/lib/useViewChoice";
+import { HOLDING_VIEWS } from "./pictures/views";
+import ViewSwitch from "./pictures/ViewSwitch";
+import PictureCard from "./pictures/PictureCard";
 import { fyStartYear, fyLabel } from "@/lib/calc";
 import { bankedEvents } from "@/lib/positions";
 /* The same thresholds the measurement used, so a badge here and a finding on
@@ -314,12 +318,18 @@ const HOLDINGS_COLUMNS = [
   { k: "margin", label: "MTF cost" }, { k: "charges", label: "Charges" },
 ];
 
+const HOLDING_IDS = HOLDING_VIEWS.map(([id]) => id);
+
 export default function Holdings({
   open, closed, diary = [], journalName = "", onRefresh, refreshing, onAckBreakeven,
   onEditTrade, onExitTrade, onDeleteTrade, onAttachChart, onRemoveChart,
   onFixSoldSnapshots, splitPlan: splitPlanRows = [], onFixSplits,
-  splitsUnsure = [], accountSize = 0, live = false, say,
+  splitsUnsure = [], accountSize = 0, live = false, say, capitalNow,
 }) {
+  /* Table unless a picture was chosen here before, and always Table with the
+     flag off. */
+  const [chosenView, setView] = useViewChoice("holdings", HOLDING_IDS);
+  const pictured = SHOW_PICTURES && chosenView !== TABLE;
   const [detailId, setDetailId] = useState(null);
   const [acked, setAcked] = useState([]);
   const [busyId, setBusyId] = useState(null);
@@ -1598,14 +1608,28 @@ export default function Holdings({
       </div>
 
       {/* Beside Columns, over the table it copies — as on Trades. */}
-      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, margin: "0 0 8px" }}>
+      <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, margin: "0 0 8px",
+                    ...(SHOW_PICTURES ? { flexWrap: "wrap", alignItems: "center" } : {}) }}>
+        {SHOW_PICTURES && (
+          <div style={{ marginRight: "auto" }}>
+            <ViewSwitch label="Show holdings as" views={HOLDING_VIEWS}
+                        value={pictured ? chosenView : TABLE} onChange={setView} />
+          </div>
+        )}
+        {!pictured && (
         <ColumnPicker columns={HOLDINGS_COLUMNS.filter((c) => (mtfHere || c.k !== "margin")
                                                       && (capHere || c.k !== "mcap"))}
                       prefs={colPrefs} resetLabel="Essentials" />
+        )}
         {/* What the table shows, in its order — `rows`, not `open`. */}
         <CopyToTradingView rows={rows} say={say} />
       </div>
 
+      {/* In place of the table card and nothing else. `rows`, the same list
+          the table below draws. */}
+      {pictured && <PictureCard view={chosenView} rows={rows} capitalNow={capitalNow} />}
+
+      {!pictured && (
       <div className="card scroll ps-table">
         <table className="t ps-t">
           <thead>
@@ -1672,6 +1696,7 @@ export default function Holdings({
           </tbody>
         </table>
       </div>
+      )}
 
       {detailAt >= 0 && (
         <PositionDetail

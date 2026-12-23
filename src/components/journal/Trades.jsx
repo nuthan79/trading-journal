@@ -24,8 +24,12 @@ import { isOpen, isClosed, isPartial, isFlagged, bankedEvents } from "@/lib/posi
 import { matches, describeFilter, seedFromTab, sortForFilter,
          realisedWindow } from "@/lib/filters";
 import SavedViews from "./SavedViews";
-import { SHOW_CHART_WALL, SHOW_MARKET_BREADTH } from "@/lib/flags";
+import { SHOW_CHART_WALL, SHOW_MARKET_BREADTH, SHOW_PICTURES } from "@/lib/flags";
 import ChartWall from "./ChartWall";
+import { useViewChoice, TABLE } from "@/lib/useViewChoice";
+import { TRADE_VIEWS } from "./pictures/views";
+import ViewSwitch from "./pictures/ViewSwitch";
+import PictureCard from "./pictures/PictureCard";
 
 
 const num = (v) => (v === "" || v === null || v === undefined ? NaN : Number(v));
@@ -122,11 +126,22 @@ const AFTER_COSTS = ["riskAmt", "chart", "pattern", "distPivot", "vol_pct_avg",
 const TAB_LABEL = { open: "Open", closed: "Closed", winners: "Winners", losers: "Losers",
                     nostop: "No stop", flagged: "Flagged" };
 
+/* The tabs alone, exactly as they were, when there is nothing beside them. */
+const TabsAnd = ({ extra, children }) => (extra
+  ? <div style={{ display: "flex", flexWrap: "wrap", gap: "8px 10px", alignItems: "center" }}>{children}{extra}</div>
+  : children);
+
+const TRADE_IDS = TRADE_VIEWS.map(([id]) => id);
+
 export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNew,
                                  onAttachChart, onRemoveChart, onSaveStop,
                                  filters = [], onSaveView, onDeleteView, journalName = "",
                                  mistake = "", missing = "", edge = null, onClearFilter,
-                                 onAcknowledgeDuplicate, say }) {
+                                 onAcknowledgeDuplicate, say, onMeasured }) {
+  /* Table unless a picture was chosen here before, and always Table with the
+     flag off. */
+  const [chosenView, setPicView] = useViewChoice("trades", TRADE_IDS);
+  const pictured = SHOW_PICTURES && chosenView !== TABLE;
   const [filter, setFilter] = useState("all");
   const [q, setQ] = useState("");
   const [sort, setSort] = useState({ k: "entry_date", dir: -1 });
@@ -737,6 +752,12 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
             <button data-on={asCharts ? 1 : 0} onClick={() => setAsCharts(true)}>Charts</button>
           </div>
         )}
+        {/* Beside the tabs and after them: which trades, then how they are
+            drawn. The two share a wrapper so the row still has two ends. */}
+        <TabsAnd extra={SHOW_PICTURES && (
+          <ViewSwitch label="Show trades as" views={TRADE_VIEWS}
+                      value={pictured ? chosenView : TABLE} onChange={setPicView} />
+        )}>
         <div className="seg">
           {/**
             * "No stop" appears only when there are some, because a chip for an
@@ -756,6 +777,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
                     onClick={() => chooseFilter(id)}>{l}</button>
           ))}
         </div>
+        </TabsAnd>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           {/**
             * THE TABS STAY VISIBLE; ONLY THE SAVED ONES GO IN A MENU.
@@ -801,9 +823,11 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
               the tooltip rather than on the button: "CSV · 27" reads as a
               debug readout next to a row of plain word buttons, and the count
               is already stated twice on this screen. */}
+          {!pictured && (
           <ColumnPicker columns={TRADE_COLUMNS.filter((c) => (mtfHere || c.k !== "margin")
                                                        && (capHere || c.k !== "mcap"))}
                         prefs={colPrefs} />
+          )}
           <button className="btn ghost sm" title={`Download the ${rows.length} trade${
                     rows.length === 1 ? "" : "s"} shown, as ${exportFilename(viewLabel, { prefix: journalName })}`}
                   onClick={() => exportCsv(rows, viewLabel, journalName, sectorOf, capOf)}>
@@ -817,6 +841,10 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
 
       {SHOW_CHART_WALL && asCharts ? (
         <ChartWall rows={rows} />
+      ) : pictured && rows.length > 0 ? (
+        /* `rows`: whatever the tabs, the search, a saved view or an arrival
+           from Analysis left. With none left the table card below says so. */
+        <PictureCard view={chosenView} rows={rows} onOpen={setDetailId} onMeasured={onMeasured} />
       ) : (
       <div className="card scroll">
         {rows.length === 0 ? (
@@ -1220,7 +1248,7 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
         )}
       </div>
       )}
-      {!(SHOW_CHART_WALL && asCharts) && rows.length > 0 && (
+      {!(SHOW_CHART_WALL && asCharts) && !pictured && rows.length > 0 && (
         <div className="hint" style={{ marginTop: 8 }}>
           ▾ marks a short · click a symbol to open it · click any column to sort
         </div>

@@ -8,6 +8,7 @@ import { splitPlan, symbolsOf, verifySplitPlan, priceKeysFor } from "@/lib/split
 import { loadSplitCache, saveSplitCache, staleKeys, splitsFromCache,
          mergeIntoCache } from "@/lib/splitCache";
 import { measurePaths, needsMeasuring } from "@/lib/measure";
+import { deploymentSeries } from "@/lib/deployment";
 import { useJournal } from "../JournalContext";
 import { regionSettings, isMarketOpen } from "@/lib/regions";
 import { noteMarked, markedAgo, LIVE_EVERY_MS } from "@/lib/liveMarks";
@@ -15,7 +16,7 @@ import { noteMarked, markedAgo, LIVE_EVERY_MS } from "@/lib/liveMarks";
 export default function HoldingsPage() {
   const {
     open, closed, diary, mergeMarks, say, reloadTrades, saveDiaryEntry, removeChartFromEntry,
-    openEditTrade, openExitTrade, removeTrade, profile, all, bookRegion,
+    openEditTrade, openExitTrade, removeTrade, profile, all, flows, bookRegion,
   } = useJournal();
   /* The account size the user actually set, not the layout's ₹10L stand-in:
      the open-profit reminder is a share of it, and a share of a guess fires
@@ -247,6 +248,12 @@ journalName={profile?.journal_name}
       onExitTrade={openExitTrade}
       onDeleteTrade={removeTrade}
       accountSize={funded}
+      /* What is in the market and what the book is worth, from the same walk
+         behind Performance's "Today" tile. A function, so the walk is only
+         taken by the one picture that asks. */
+      capitalNow={() => (funded > 0
+        ? deploymentSeries(all, { openingCapital: funded, flows })?.current || null
+        : null)}
     />
   );
 }
