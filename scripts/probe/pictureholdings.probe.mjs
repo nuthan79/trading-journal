@@ -4,7 +4,8 @@
  */
 import { readFileSync } from "node:fs";
 import { test, eq, ok, near } from "./harness.mjs";
-import { holdingMarks, holdingsShown, holdingsLine, ifSold, axisRange, ticks, placeLabels, parkedLine } from "@/lib/pictures";
+import { holdingMarks, holdingsShown, holdingsLine, ifSold, axisRange, ticks, placeLabels, parkedLine,
+         highOf, fallBack, fallText, laneTop, journeyAt, clearOf } from "@/lib/pictures";
 import { deploymentSeries } from "@/lib/deployment";
 
 const src = (p) => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8")
@@ -113,4 +114,59 @@ test("no two names overlap, however many land on one spot", () => {
   });
   boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
     ok(!(a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]), "two names overprint")));
+});
+
+/* ---- the high ------------------------------------------------------ */
+
+test("the high is the best anything has seen, over the row's own risk", () => {
+  const near1 = (o, want, why) => { const h = highOf(row(o)); near(h.r, want, 1e-9, why); eq(h.known, true, why); };
+  near1({ mark: 105, peak_mark: 130, mfe_r: 2.2 }, 3, "peak_mark above mfe_r");
+  near1({ mark: 105, peak_mark: 115, mfe_r: 2.2 }, 2.2, "peak_mark below mfe_r");
+  near1({ side: "short", stop: 110, stop_loss: 110, mark: 95, peak_mark: 70 }, 3, "a short's best is its lowest");
+  near1({ side: "short", stop: 110, stop_loss: 110, mark: 95, peak_mark: 104, mfe_r: 0.1 }, 0.5, "and it is never below now");
+  near1({ mark: 125, peak_mark: 110 }, 2.5, "the price now can be the best yet");
+  /* A row whose risk is not entry to stop: both are turned into its R. */
+  near1({ mark: 105, riskPerShare: 20, atR: 0.25, mfe_r: 3 }, 1.5, "the price mfe_r stands for, over this risk");
+});
+
+test("with only the price now there is no high, and it is not at one", () => {
+  const h = highOf(row({ mark: 130 })); eq(h.known, false);
+  const [m] = holdingMarks([row({ mark: 130 })]);
+  eq(m.highKnown, false); ok(Number.isNaN(m.highR)); eq(fallBack(m).state, "none"); eq(fallText(fallBack(m)), "");
+  eq(highOf(row({ mark: 11, peak_mark: 1300, split_adjusted_to: "2026-05-01" })).known, false, "a peak in the old shares");
+  ok(/no high recorded yet/.test(src("components/journal/pictures/HoldingBar.jsx")));
+});
+
+test("two buys: the high is weighted by risk, as now is", () => {
+  const a = row({ mark: 105, peak_mark: 130 }), b = row({ entry_price: 110, stop: 90, stop_loss: 90, mark: 105, peak_mark: 130, qtyOpen: 30 });
+  const [m] = holdingMarks([a, b]);
+  near(m.highR, (3 * 100 + 1 * 600) / 700, 1e-9); near(m.atR, (0.5 * 100 - 0.25 * 600) / 700, 1e-9);
+  ok(m.highR >= m.atR);
+  eq(holdingMarks([a, row({ mark: 105 })])[0].highKnown, false, "one buy with none, and the stock has none");
+});
+
+test("gave back, fell, and at its high", () => {
+  const f = (atR, highR) => fallBack({ atR, highR, highKnown: true });
+  eq(fallText(f(4, 5.6)), "gave back 1.6R"); near(f(1.15, 2.3).share, 50, 1e-9);
+  eq(fallText(f(-3.99, 1.6)), "fell 5.6R"); ok(Number.isNaN(f(-3.99, 1.6).share));
+  eq(fallText(f(4, 4.05)), "at its high");
+});
+
+test("the scale reaches the highest high, to a limit", () => {
+  const top = (...rs) => laneTop(rs.map((r) => ({ atR: 0, highR: r, highKnown: true })));
+  eq(top(1), 3); eq(top(5.6), 5.6); eq(top(40), 8);
+});
+
+test("the journey: entry, high, now; labels step over a line", () => {
+  eq(journeyAt(4, 1, 0), 0); eq(journeyAt(4, 1, 0.45), 4); eq(journeyAt(4, 1, 1), 1);
+  eq(clearOf(10, 50, [100]), 10); eq(clearOf(60, 50, [100]), 106); eq(clearOf(60, 50, [100, 140]), 146);
+});
+
+test("the bar adds up: planned, beyond and MTF interest are the loss", () => {
+  const price = -(100 - 80) * 10;
+  const [m] = holdingMarks([row({ unrealisedPnl: price - 37, openInterest: 37, marginInPnl: true })]);
+  near(m.planned + m.beyond + m.mtf, -m.unrealised, 1e-9);
+  eq(holdingMarks([row({ openInterest: 37, marginInPnl: false })])[0].mtf, 0, "not counted in P&L, not listed");
+  eq(holdingMarks([row()])[0].mtf, 0);
+  ok(/m\.mtf > 0 && <Fact k="MTF interest">/.test(src("components/journal/pictures/HoldingBar.jsx")));
 });

@@ -106,6 +106,70 @@ export function placeLabels(points, { width, height, left = 0, top = 0, blocked 
  * ==================================================================== */
 
 /**
+ * The best a buy has reached, in the R "Now at" is in.
+ *
+ * Three things know a high and each covers another's gap: `peak_mark` is the
+ * best price the app has watched, session highs included; `mfe_r` came from
+ * daily bars and reaches back before that; and the price now may be the best
+ * yet. mfe_r is turned back into the price it stands for first, so every one
+ * of them is measured over this row's one risk per share.
+ *
+ * `known` is false when only the price now is. That is not a high, it is an
+ * absence of one, and no screen may call it "at its high".
+ *
+ * peak_mark is not read once a split has restated the trade: the restatement
+ * does not touch it, so it may be a price in the old shares.
+ */
+export function highOf(r) {
+  const now = num(r.atR), per = num(r.riskPerShare), entry = num(r.entry_price), dir = dirOf(r);
+  if (!Number.isFinite(now) || !(per > 0) || !(entry > 0)) return { r: NaN, known: false };
+  const peak = r.split_adjusted_to ? NaN : num(r.peak_mark);
+  const best = num(r.mfe_r) * Math.abs(entry - num(r.stop_loss ?? r.stop));   // from entry, per share
+  const seen = [peak > 0 ? ((peak - entry) * dir) / per : NaN, best / per].filter(Number.isFinite);
+  return { r: Math.max(now, ...seen), known: seen.length > 0 };
+}
+
+/** Closer to the high than this is at it. */
+const AT_HIGH = 0.1;
+
+/**
+ * How far a holding is below its high, and what to call that: "gave" while it
+ * is still in profit, "fell" once below entry. `share` is of the best gain,
+ * and only while some of it is left: a loss has given back all of it.
+ */
+export function fallBack(m) {
+  if (!m.highKnown || !Number.isFinite(m.highR) || !Number.isFinite(m.atR)) return { state: "none", by: NaN, share: NaN };
+  const by = Math.max(0, m.highR - m.atR);
+  if (by < AT_HIGH) return { state: "top", by, share: NaN };
+  return m.atR < 0 ? { state: "fell", by, share: NaN } : { state: "gave", by, share: (by / m.highR) * 100 };
+}
+
+export const fallText = ({ state, by }) => ({
+  top: "at its high", gave: `gave back ${by.toFixed(1)}R`, fell: `fell ${by.toFixed(1)}R` })[state] || "";
+
+/** Lanes' scale: the left end fixed, the right one reaching the highest high
+ *  up to a limit, past which a mark is set at the edge with its figure. */
+export const LANE_LO = -6, LANE_MOST = 8;
+export function laneTop(marks = []) {
+  const best = Math.max(...marks.map((m) => Math.max(m.atR, m.highKnown ? m.highR : m.atR)), 0);
+  return clamp(best, 3, LANE_MOST);
+}
+
+/** Where the dot is, `t` of the way through its journey: entry, high, now. */
+export function journeyAt(high, now, t) {
+  const up = Math.min(1, t / 0.45), down = Math.max(0, (t - 0.45) / 0.55);
+  return down > 0 ? high + (now - high) * down : high * up;
+}
+
+/** The first place at or right of `x` where something `w` wide touches none
+ *  of these upright lines. */
+export function clearOf(x, w, lines, gap = 6) {
+  let at = x;
+  for (const l of [...lines].sort((a, b) => a - b)) if (at - gap < l && at + w + gap > l) at = l + gap;
+  return at;
+}
+
+/**
  * One mark per stock, from the rows the table draws. Quantities, cost and
  * unrealised add up the way the table's grouped row adds them.
  *
@@ -134,6 +198,8 @@ export function holdingMarks(rows = []) {
     };
     const past = pastStop(lots);
     const days = lots.map((r) => num(r.days)).filter(Number.isFinite);
+    const highs = new Map(lots.map((r) => [r, highOf(r)]));
+    const highKnown = everyStop && lots.every((r) => highs.get(r).known);
     return {
       symbol: lots[0].symbol,
       lots: lots.length,
@@ -145,6 +211,10 @@ export function holdingMarks(rows = []) {
       everyStop,
       assumed: lots.some((r) => !r.unknownRisk && r.stop_source === "assumed"),
       atR: everyStop ? weigh((r) => r.atR, risk) : NaN,
+      /* Weighted as atR is, so the two always compare. One buy with no high
+         on record leaves the stock without one. */
+      highR: highKnown ? weigh((r) => highs.get(r).r, risk) : NaN,
+      highKnown,
       /* How far the stop is from entry, in the direction of the trade: −7 is
          a stop 7% below a long's entry, +3 one already moved into profit. */
       stopPct: everyStop
@@ -153,6 +223,9 @@ export function holdingMarks(rows = []) {
         : NaN,
       planned: everyStop ? sum(lots, (r) => (r.riskFree ? 0 : Math.abs(num(r.openRiskAmt)))) : NaN,
       beyond: past.amount,
+      /* Inside `unrealised` when it is counted at all, and in neither of the
+         two above, which are price alone. */
+      mtf: sum(lots, (r) => (r.marginInPnl === false || !Number.isFinite(num(r.unrealisedPnl)) ? 0 : num(r.openInterest))),
       /* The oldest buy, as the table's grouped row reads it. */
       days: days.length ? Math.max(...days) : NaN,
     };

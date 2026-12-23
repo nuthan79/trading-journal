@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The width of the element the ref is on, kept up to date. Zero until it is
  *  known, so a picture is never drawn at a width it does not have. */
@@ -21,6 +21,28 @@ export function useWidth() {
 
 export const calm = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** 0 to 1 over `ms` each time `play` is called, and 1 when at rest. With
+ *  reduced motion it goes straight there. */
+export function usePlay(ms) {
+  const [t, setT] = useState(1);
+  const raf = useRef(0);
+  useEffect(() => () => cancelAnimationFrame(raf.current), []);
+  const play = useCallback(() => {
+    cancelAnimationFrame(raf.current);
+    if (calm()) { setT(1); return; }
+    let t0 = null;
+    const step = (now) => {
+      t0 ??= now;
+      const p = Math.min(1, (now - t0) / ms);
+      setT(p);
+      if (p < 1) raf.current = requestAnimationFrame(step);
+    };
+    setT(0);
+    raf.current = requestAnimationFrame(step);
+  }, [ms]);
+  return [t, play];
+}
 
 /** What makes an SVG group a button: click, Enter or Space, and a name. */
 export const press = (label, onPress, pressed) => ({
