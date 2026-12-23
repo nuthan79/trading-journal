@@ -51,14 +51,15 @@ test("nothing to do is nothing, at once", async () => {
   eq((await atOnce([], async () => 1)).length, 0);
 });
 
-test("markOpenPositions saves through atOnce, not a loop of awaits", () => {
+test("the row-by-row save goes through atOnce, not a loop of awaits", () => {
+  /* The path for a database without migration 060 — see savemarks.probe.mjs. */
   const db = read("lib/db.js");
   const fn = db.slice(db.indexOf("export async function markOpenPositions"));
   const body = fn.slice(0, fn.indexOf("\n}\n"));
-  ok(/const marked = await atOnce\(openTrades, async \(t\) => \{/.test(body), "the saves go out together");
-  ok(!/for \(const t of openTrades\)/.test(body), "no sequential loop left");
-  ok(/onError: \(err, t\) => console\.warn\("\[mark\]"/.test(body), "a thrown save is logged, not fatal");
-  ok(/return !error && data \? data : null;/.test(body), "a refused save is left out, not kept");
+  ok(/return atOnce\(marks, alone, \{ onError: \(err, m\) => warn\(m\.id, err\?\.message\) \}\);/.test(read("lib/marks.js")),
+     "the saves go out together, and a thrown one is logged, not fatal");
+  ok(/const marked = await saveMarks\(marks\);/.test(body) && !/for \(const/.test(body), "no sequential loop left");
+  ok(/return !error && data \? data : null;/.test(db), "a refused save is left out, not kept");
   ok(/return \{ marked, error: marked\.length \? null : "Nothing could be marked" \}/.test(body),
      "and the caller's contract is unchanged");
 });

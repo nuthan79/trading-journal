@@ -2,7 +2,7 @@
 
 import { createClient } from "@supabase/supabase-js";
 import { isPreset, presetPath } from "./avatars";
-import { atOnce } from "./atOnce";
+import { markPatch, markSaver } from "./marks";
 // The pure half of restore. Kept in its own file so it can be run against a
 // real export in plain node, with no Supabase client anywhere near it.
 import { inspectExport, planRestore, RESTORE_ORDER, SKIPPED_TABLES } from "./restore";
@@ -585,6 +585,23 @@ export async function setAnalyticsOptOut(optedOut) {
   return { erased, remaining, profile };
 }
 
+/* One request for the lot (060), or a row each until that has run — see
+   lib/marks.js. */
+const saveMarks = markSaver({
+  together: (marks) => supabase.rpc("save_marks", { p_marks: marks }),
+  alone: async ({ id, ...patch }) => {
+    const { data, error } = await supabase
+      .from("trades")
+      .update(patch)
+      .eq("id", id)
+      .select("id,last_price,last_price_at,prev_close,day_high,day_low,peak_mark")
+      .single();
+    if (error) console.warn("[mark]", id, error.message);
+    return !error && data ? data : null;
+  },
+  warn: (what, why) => console.warn("[mark]", what, why),
+});
+
 export async function markOpenPositions(openTrades) {
   if (!openTrades?.length) return { marked: [], error: null };
 
@@ -605,68 +622,13 @@ export async function markOpenPositions(openTrades) {
 
   const byKey = new Map(quotes.map((x) => [key(x.exchange, x.symbol), x]));
 
-  /* The saves go out together (lib/atOnce.js). They were sequential — "a
-     handful of open positions" — until a 23-position book spent four seconds
-     of a seven-second Refresh waiting on them one by one. One bad row still
-     fails alone: its error is logged and the rest are kept. */
-  const marked = await atOnce(openTrades, async (t) => {
-    const hit = byKey.get(key(t.exchange, t.symbol));
-    if (!hit?.price) return null;
-
-    /**
-     * prev_close rides along with last_price, and is written even when the
-     * quote came back without one.
-     *
-     * Keeping an older close when a fetch omits it would look like the kind
-     * thing to do, but it would pair a close from one day with a price from
-     * another, and today's change would be computed across the gap. That is
-     * a wrong number rather than a missing one, and it would appear in
-     * rupees beside correct figures with nothing marking it as doubtful.
-     */
-    /*
-      THE HIGH WATER MARK, KEPT RATHER THAN OVERWRITTEN.
-
-      day_high is today's and is replaced tomorrow; this is the best the
-      position has ever been seen at. The breakeven flag needs it: asked of
-      the live mark alone, the prompt vanished the moment a trade that had run
-      past 1.5R slipped back — see 048.
-
-      The session extreme is included, not just the last price, so a spike
-      that faded before anyone refreshed still counts. And it takes the
-      trade's own side: highest for a long, lowest for a short.
-    */
-    const dir = t.side === "short" ? -1 : 1;
-    const extreme = dir > 0 ? hit.dayHigh : hit.dayLow;
-    const seen = [hit.price, extreme]
-      .map(Number)
-      .filter((v) => Number.isFinite(v) && v > 0);
-    const prevPeak = Number(t.peak_mark);
-    if (Number.isFinite(prevPeak) && prevPeak > 0) seen.push(prevPeak);
-    const peak = seen.length ? (dir > 0 ? Math.max(...seen) : Math.min(...seen)) : null;
-
-    const patch = {
-      last_price: hit.price,
-      last_price_at: hit.at,
-      prev_close: hit.prevClose ?? null,
-      // Same rule again: written together with the price they are measured
-      // against, nulled rather than kept, so a mark is never placed inside
-      // some other day's range.
-      day_high: hit.dayHigh ?? null,
-      day_low: hit.dayLow ?? null,
-      /* Never nulled once set — a peak that could be erased by one quote
-         without a session high is not a peak. */
-      ...(peak != null ? { peak_mark: peak } : {}),
-    };
-    const { data, error } = await supabase
-      .from("trades")
-      .update(patch)
-      .eq("id", t.id)
-      .select("id,last_price,last_price_at,prev_close,day_high,day_low,peak_mark")
-      .single();
-
-    if (error) console.warn("[mark]", t.symbol, error.message);
-    return !error && data ? data : null;
-  }, { onError: (err, t) => console.warn("[mark]", t.symbol, err?.message) });
+  const marks = openTrades
+    .map((t) => {
+      const patch = markPatch(t, byKey.get(key(t.exchange, t.symbol)));
+      return patch && { id: t.id, ...patch };
+    })
+    .filter(Boolean);
+  const marked = await saveMarks(marks);
 
   return { marked, error: marked.length ? null : "Nothing could be marked" };
 }
