@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from "react";
 import { measurePaths } from "@/lib/measure";
 import { noteUnread, unreadReader } from "@/lib/unread";
-import { tradeGap, tradesLine, setAsideUnread } from "@/lib/pictures";
+import { tradeGap, tradesLine, setAsideUnread, unreadLine } from "@/lib/pictures";
 
 /**
  * What the three Trades pictures share: the heading, the % and R control, and
@@ -54,6 +54,8 @@ const subs = new Set();
 const set = (next) => { run = { ...run, ...next }; subs.forEach((f) => f()); };
 const subscribe = (f) => { subs.add(f); return () => subs.delete(f); };
 const now = () => run;
+/** Whether a reading is under way, for anything that must not ask beside it. */
+export const useMeasuring = () => useSyncExternalStore(subscribe, now, now).busy;
 
 async function start(trades, unit, onMeasured) {
   if (run.busy) return;
@@ -71,6 +73,10 @@ async function start(trades, unit, onMeasured) {
 }
 
 /**
+ * `measure` is for a picture that draws trades nobody has measured, so its own
+ * counts do not say how many there are: the button and the second line come
+ * from there, and `counts` stays the account of every row.
+ *
  * Every trade accounted for, and the button that reads the ones that have not
  * been. Never pressed for anybody: a first run is hundreds of symbols on a
  * source that limits how fast it is asked.
@@ -78,15 +84,22 @@ async function start(trades, unit, onMeasured) {
  * WHAT ALREADY FAILED IS NAMED, on every visit, and is not offered under
  * "Measure them" again: pressing that would fail the same way.
  */
-export function TradesFoot({ rows, unit, counts, note = "", onMeasured }) {
+export function TradesFoot({ rows, unit, counts, measure = null, note = "", onMeasured }) {
   const { busy, progress, result } = useSyncExternalStore(subscribe, now, now);
   const said = useMemo(() => setAsideUnread(counts, unreadReader()), [counts, result]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const waiting = said.why.unmeasured || 0;
+  const rest = useMemo(() => measure && setAsideUnread(measure, unreadReader()), [measure, result, counts]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ask = rest || said;
+  /* Not named a second time when the line above has just named them. */
+  const others = rest && unreadLine(rest.unread) !== unreadLine(said.unread) ? unreadLine(rest.unread) : "";
+  const waiting = ask.why.unmeasured || 0;
   const sample = rows.some((t) => t.demo);
-  const again = new Set(said.failed);
+  const again = new Set(ask.failed);
   return (
     <div className="pic-foot" style={{ marginTop: 12 }}>
       <p>{tradesLine(said)}{note}</p>
+      {rest && (waiting > 0 || others) && (
+        <p>Not in the typical lines: {[waiting > 0 && `${waiting.toLocaleString("en-IN")} not measured yet.`, others].filter(Boolean).join(" ")}</p>
+      )}
       {waiting > 0 && sample && <p>These are sample trades, so there is nothing to measure.</p>}
       {((waiting + again.size > 0 && !sample) || busy) && (
         <div className="pic-tools" style={{ marginTop: 10 }}>
@@ -97,7 +110,7 @@ export function TradesFoot({ rows, unit, counts, note = "", onMeasured }) {
             </button>
           )}
           {!busy && again.size > 0 && (
-            <button type="button" className="pic-link" onClick={() => start(said.failed, unit, onMeasured)}>Try those again</button>
+            <button type="button" className="pic-link" onClick={() => start(ask.failed, unit, onMeasured)}>Try those again</button>
           )}
           {busy && progress?.total > 0 && <span role="status">{progress.done} of {progress.total} symbols</span>}
         </div>

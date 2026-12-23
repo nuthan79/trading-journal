@@ -4,7 +4,7 @@
  */
 import { readFileSync } from "node:fs";
 import { test, eq, ok, near } from "./harness.mjs";
-import { exitOf, tradePoints, tradesLine, latestFlights, flightOf, atTarget, targetResult, targetRange,
+import { exitOf, tradePoints, tradesLine, flightOf, atTarget, targetResult, targetRange,
          newestFirst, gaveBackMost, inUnit } from "@/lib/pictures";
 import { windowsFor } from "@/lib/flightBars";
 
@@ -48,15 +48,6 @@ test("drawn plus every reason is the trades in rows", () => {
   eq(points.length, 1); eq(why.unmeasured, 1); eq(why.sameDay, 1); eq(why.open, 1);
   eq(tradesLine({ shown: 840, total: 1212, why: { unmeasured: 340, sameDay: 32 } }),
     "840 of 1,212 shown. 340 not measured yet. 32 bought and sold the same day.");
-});
-
-test("flight paths: the latest twenty, and every other row counted", () => {
-  const day = (i) => `2026-05-${String(i + 1).padStart(2, "0")}`;
-  const rows = Array.from({ length: 25 }, (_, i) => T({ id: `f${i}`, entry_date: "2026-04-01", exit_date: day(i) }));
-  rows.push(T({ entry_date: "2026-05-30", exit_date: "2026-05-30" }), T({ status: "open", exit_date: null }));
-  const p = latestFlights(rows);
-  eq(p.latest, 20); eq(p.draw.length, 19, "one of the twenty was same-day"); eq(p.draw[0].id, "f24");
-  eq(p.draw.length + p.older + Object.values(p.why).reduce((a, b) => a + b, 0), rows.length);
 });
 
 const closes = [["2026-03-03", 4], ["2026-03-04", 12], ["2026-03-05", 6], ["2026-03-10", 60]].map(([d, pct]) => ({ d, pct }));

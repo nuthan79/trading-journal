@@ -137,7 +137,7 @@ export const SHOW_MARKET_BREADTH = false;
 export const SHOW_LAST_TIME_ENTRIES = false;
 
 /**
- * The picture views — Hanging and Lanes on Holdings, Flight paths,
+ * The picture views — Hanging and Lanes on Holdings, Paths,
  * Exit map and Bars on Trades. Table is the default on both screens and is
  * drawn by the same code it always was. False removes the switch and every
  * picture, and puts both screens back exactly.

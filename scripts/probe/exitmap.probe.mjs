@@ -89,7 +89,7 @@ test("reading it, or correcting the trade, makes it new again", () => {
 test("Measure them goes when only failed trades are left, and Try again takes just those", () => {
   const f = src("components/journal/pictures/TradeFrame.jsx");
   ok(/\{\(waiting > 0 \|\| busy\) && \(\s*<button/.test(f)); ok(/start\(rows\.filter\(\(t\) => !again\.has\(t\)\)/.test(f));
-  ok(/again\.size > 0 && \(\s*<button[^>]*onClick=\{\(\) => start\(said\.failed/.test(f));
+  ok(/again\.size > 0 && \(\s*<button[^>]*onClick=\{\(\) => start\(ask\.failed/.test(f));
   ok(/noteUnread\(result\)/.test(f));
 });
 

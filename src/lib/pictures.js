@@ -357,10 +357,10 @@ const MISMATCH = "its price history does not match the prices paid, usually afte
 export function setAsideUnread(counts, failedWhy = () => null) {
   const why = { ...counts.why }, by = new Map(), failed = [];
   for (const { t, gap } of counts.missed || []) {
-    const said = gap === "mismatch" ? MISMATCH : gap === "unmeasured" ? failedWhy(t) : null;
+    const said = gap === "mismatch" ? MISMATCH : ["unmeasured", "waiting"].includes(gap) ? failedWhy(t) : null;
     if (!said) continue;
     why[gap] -= 1;
-    if (gap === "unmeasured") failed.push(t);
+    if (gap !== "mismatch") failed.push(t);
     if (!by.has(said)) by.set(said, []);
     by.get(said).push(t.symbol);
   }
@@ -377,7 +377,7 @@ export function unreadLine(groups = []) {
 }
 
 /** The sentence under a Trades picture. Every row is in it once. */
-export function tradesLine({ shown, why, total, older = 0, unread = [], front = "" }) {
+export function tradesLine({ shown, why, total, unread = [], front = "" }) {
   const n = (v) => Number(v).toLocaleString("en-IN");
   const say = [
     why.unmeasured && `${n(why.unmeasured)} not measured yet`,
@@ -389,8 +389,12 @@ export function tradesLine({ shown, why, total, older = 0, unread = [], front = 
     why.price && `${n(why.price)} with no entry or exit price`,
     why.history && `${n(why.history)} with no price history to look up`,
     why.mismatch && `${n(why.mismatch)} whose price history does not match the prices paid, usually after a split`,
+    why.coming && `${n(why.coming)} still loading`,
     why.waiting && `${n(why.waiting)} whose prices did not arrive`,
-    older && `${n(older)} older`,
+    why.far && `${n(why.far)} further back than the latest ${QUIET}`,
+    why.losers && `${n(why.losers)} loser${why.losers === 1 ? "" : "s"} not picked`,
+    why.winners && `${n(why.winners)} winner${why.winners === 1 ? "" : "s"} not picked`,
+    why.outside && `${n(why.outside)} outside the window`,
   ].filter(Boolean);
   return [`${n(shown)} of ${n(total)} shown.`, ...say.map((s) => `${s}.`), unreadLine(unread)].filter(Boolean).join(" ");
 }
@@ -467,25 +471,98 @@ export function bestBins(points, lo, hi, n = 36) {
 
 /* ---- flight paths --------------------------------------------------- */
 
-export const FLIGHTS = 20;
+export const WINDOWS = [10, 20, 40];
+/** How far back the quiet loading reaches. */
+export const QUIET = 200;
+/** Fewer than this and a typical line would be a few trades' accident. */
+export const TYPICAL = 10;
 
-/** The latest closed trades to draw, and what was passed over to get them. */
-export function latestFlights(rows = [], unit = "pct", limit = FLIGHTS) {
-  const closed = rows.filter((t) => t.status === "closed" && (unit !== "r" || !["stop", "price"].includes(tradeGap(t, "r"))))
-    .sort((a, b) => (iso(a.exit_date || a.entry_date) < iso(b.exit_date || b.entry_date) ? 1 : -1));
-  const latest = closed.slice(0, limit);
-  const why = {};
-  const count = (k) => { why[k] = (why[k] || 0) + 1; };
-  const draw = [];
-  for (const t of latest) {
-    const gap = tradeGap(t, unit, { needsReading: false });
-    if (gap) count(gap); else draw.push(t);
-  }
+const byExit = (a, b) => {
+  const x = iso(a.exit_date || a.entry_date), y = iso(b.exit_date || b.entry_date);
+  return x === y ? 0 : x < y ? -1 : 1;
+};
+
+/**
+ * Every closed trade in the rows with a result in this unit, first to latest,
+ * and the rows that have none. `gap` is why its path cannot be drawn: a trade
+ * bought and sold in a day has a result and no path.
+ */
+export function historyOf(rows = [], unit = "pct") {
+  const why = {}, list = [];
   for (const t of rows) {
-    if (t.status !== "closed") count("open");
-    else if (unit === "r" && ["stop", "price"].includes(tradeGap(t, "r"))) count(tradeGap(t, "r"));
+    const gap = tradeGap(t, unit, { needsReading: false });
+    /* Asked before the date reasons, which only stop a path. */
+    const none = gap === "open" || gap === "price" ? gap
+      : unit === "r" && !(hasRealStop(t) && Number.isFinite(rPerPct(t))) ? "stop" : null;
+    if (none) why[none] = (why[none] || 0) + 1;
+    else list.push({ t, id: t.id, v: exitOf(t, unit), gap });
   }
-  return { draw, why, latest: latest.length, older: closed.length - latest.length, total: rows.length };
+  return { list: list.sort((a, b) => byExit(a.t, b.t)), why, total: rows.length };
+}
+
+/** A window of `size` on `n` trades: never off either end, and all of them
+ *  when there are fewer. `at` null is the latest. */
+export function windowAt(n, size, at = null) {
+  const w = Math.min(size, n), last = n - w;
+  const from = at == null ? last : clamp(Math.round(at), 0, last);
+  return { from, to: from + w, last };
+}
+
+export const isKind = (v, kind) => kind === "all" || (kind === "win") === (v > 0);
+
+const wasRead = (t) => !!(t.pct_to || t.path_to);
+
+/**
+ * The trades the quiet loading may ask for: among the latest 200 closed, the
+ * ones already measured. Their prices are in the shared store, so asking costs
+ * the price source nothing; the rest wait for Measure them.
+ */
+export const quietList = (list = [], limit = QUIET) =>
+  list.slice(-limit).reverse().filter((e) => !e.gap && wasRead(e.t) && !e.t.demo).map((e) => e.t);
+
+/**
+ * The middle trade at every session, which one runaway cannot move. A trade
+ * that has closed goes on counting at what it closed at: dropping it would
+ * leave the line to whichever trades lasted.
+ */
+export function typicalLine(flights = [], sessions = 22) {
+  if (flights.length < TYPICAL) return null;
+  return Array.from({ length: sessions + 1 }, (_, s) => {
+    const v = flights.map((f) => f.pts[Math.min(s, f.pts.length - 1)][1]).sort((a, b) => a - b), m = v.length >> 1;
+    return [s, v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2];
+  });
+}
+
+/** What the sentence says of a set of results: % averaged, R totalled. */
+export function tallyOf(entries, unit = "pct") {
+  const all = sum(entries, (e) => e.v), won = entries.filter((e) => e.v > 0).length;
+  return { n: entries.length, won, lost: entries.length - won, sum: unit === "r" ? all : entries.length ? all / entries.length : NaN };
+}
+
+/**
+ * Every row placed once: drawn, or the reason it is not.
+ *
+ * @param flights  Map id → flight, "mismatch", or absent where nothing came
+ * @param coming   prices are still on their way
+ */
+export function pathCounts(history, win, kind, flights, coming = false) {
+  const why = { ...history.why }, missed = [], shown = [];
+  const off = (k, e) => { why[k] = (why[k] || 0) + 1; if (e) missed.push({ t: e.t, gap: k }); };
+  const near200 = history.list.length - QUIET;
+  history.list.forEach((e, i) => {
+    if (i < win.from || i >= win.to) return off("outside");
+    if (!isKind(e.v, kind)) return off(kind === "win" ? "losers" : "winners");
+    if (e.gap) return off(e.gap);
+    const f = flights.get(e.id);
+    if (f === "mismatch") return off("mismatch", e);
+    if (f) return shown.push(e);
+    if (win.to - win.from > WINDOWS[2]) {
+      if (!wasRead(e.t)) return off("unmeasured", e);
+      if (i < near200) return off("far");
+    }
+    return coming ? off("coming") : off("waiting", e);
+  });
+  return { drawn: shown, shown: shown.length, why, missed, total: history.total };
 }
 
 /**
