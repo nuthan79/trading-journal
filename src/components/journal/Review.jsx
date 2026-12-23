@@ -17,7 +17,7 @@ import Link from "next/link";
 import { setupGaps } from "@/lib/gaps";
 import { isOpen } from "@/lib/positions";
 import LosingRun from "./LosingRun";
-import { processStages, recentCompliance } from "@/lib/bottleneck";
+import { processStages, recentCompliance, stopsUntested } from "@/lib/bottleneck";
 import { needsMeasuring, measurePaths } from "@/lib/measure";
 import { tickerFor } from "@/lib/bars";
 
@@ -925,7 +925,7 @@ function ProcessWindow({ w, quiet }) {
           </li>
           <li>
             {w.losses === 0 ? (
-              <>No losses to test the stop against.</>
+              <>{stopsUntested(w)}</>
             ) : w.overruns === 0 ? (
               <><b style={{ color: "var(--long)" }}>Every stop held</b> — {w.losses}{" "}
                 {w.losses === 1 ? "loss" : "losses"}, none past 1R.</>

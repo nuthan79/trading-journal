@@ -611,6 +611,21 @@ export function recentCompliance(closed = [], { days = 7, last = null, open = []
   };
 }
 
+/**
+ * Why the stops in a stretch cannot be judged — null when they can.
+ *
+ * `losses` counts only losses that had a real stop, so none of them can mean
+ * two different things: nothing lost, or nothing that lost had a stop to
+ * test. "No losses to test the stop against" sat beside "0 won, 7 lost".
+ */
+export function stopsUntested(w) {
+  if (w.losses > 0) return null;
+  if (!(w.lost > 0)) return "No losses to test the stop against.";
+  return w.lost === 1
+    ? "The one loss had no real stop, so this can't be tested."
+    : `None of the ${w.lost} losses had a real stop, so this can't be tested.`;
+}
+
 /* ==================================================================== */
 /*  The run you are on now                                              */
 /* ==================================================================== */
