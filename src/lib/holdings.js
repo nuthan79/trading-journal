@@ -224,3 +224,29 @@ export function dateCaveat(count, asOf) {
     `as assumed, so nothing counts them as a holding period until you correct them.`
   );
 }
+
+/**
+ * WHAT IS ALREADY LOST PAST THE STOP — the part open risk cannot show.
+ *
+ * Open risk is entry to stop, and stays that once the price has gone through:
+ * the figure for what was planned, not for where it stands. So a book with
+ * breached holdings read ₹4.85 L at risk while it was down far more. This is
+ * the distance beyond the stop, on the shares still held.
+ *
+ * Takes the Holdings rows, whose `breached`, `riskFree` and `unknownRisk` are
+ * decided once there. Price only: no charges and no MTF. A price sitting
+ * exactly on the stop is breached and has lost nothing past it, so it is not
+ * counted.
+ */
+export function pastStop(rows = []) {
+  let amount = 0, count = 0, assumed = 0;
+  for (const r of rows) {
+    if (!r.breached || r.riskFree || r.unknownRisk) continue;
+    const past = (Number(r.stop) - Number(r.mark)) * (r.side === "short" ? -1 : 1) * Number(r.qtyOpen);
+    if (!(past > 0)) continue;
+    amount += past;
+    count += 1;
+    if (r.stop_source === "assumed") assumed += 1;
+  }
+  return { amount, count, assumed };
+}

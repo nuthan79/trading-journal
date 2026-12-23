@@ -16,6 +16,7 @@ import Qty from "@/components/Qty";
 import { qty } from "@/lib/format";
 import ColumnPicker from "./ColumnPicker";
 import Money from "@/components/Money";
+import { pastStop } from "@/lib/holdings";
 import { downloadCsv } from "@/lib/csv";
 import { SHOW_HOLDINGS_CSV } from "@/lib/flags";
 import { fyStartYear, fyLabel } from "@/lib/calc";
@@ -581,6 +582,8 @@ export default function Holdings({
         return String(av || "").localeCompare(String(bv || "")) * sort.dir;
       });
   }, [open, sort, sectorOf, capOf]);
+
+  const past = useMemo(() => pastStop(rows), [rows]);
 
   const totals = useMemo(() => {
     const sum = (f) => rows.reduce((a, r) => a + (isFinite(f(r)) ? f(r) : 0), 0);
@@ -1452,6 +1455,14 @@ export default function Holdings({
               across {rows.length - totals.unknownCount} of {rows.length} holding
               {rows.length === 1 ? "" : "s"}
             </div>
+            {/* Open risk stops at the stop. This is what lies beyond it. */}
+            {past.count > 0 && (
+              <div className="ps-sum-s mono">
+                <span style={{ color: "var(--short)" }}><Money v={past.amount} /></span> more already
+                lost past the stop, on {past.count} holding{past.count === 1 ? "" : "s"}
+                {past.assumed > 0 && ` · ${past.assumed} stop${past.assumed === 1 ? "" : "s"} assumed`}
+              </div>
+            )}
             {totals.unknownCount > 0 ? (
               /**
                * The gap, said before the reassurance.
