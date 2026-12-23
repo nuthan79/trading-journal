@@ -131,7 +131,7 @@ export async function measurePaths(trades, onProgress, opts = {}) {
   const inR = new Set(needsMeasuring(trades, opts));
   const inPct = new Set(needsPct(trades));
   const todo = [...(opts.pct ? inPct : inR)];
-  if (!todo.length) return { measured: 0, skipped: 0, symbols: 0, stopped: null };
+  if (!todo.length) return { measured: 0, skipped: 0, symbols: 0, stopped: null, failed: [], read: [] };
 
   /* Earliest entry to latest end, per listing — one window that covers every
      trade in that symbol however many there are, open ones running to today. */
@@ -154,6 +154,9 @@ export async function measurePaths(trades, onProgress, opts = {}) {
   /* Counted by cause, not just totalled — "112 could not be read" was true
      and told nobody anything. */
   const reasons = new Map();
+  /* The same per trade, for whoever has to name them again tomorrow. A refusal
+     for asking too fast is nothing about the trade, so it is not one. */
+  const failed = [], read = [];
 
   for (let i = 0; i < groups.length; i += SYMBOLS_PER_CALL) {
     const batch = groups.slice(i, i + SYMBOLS_PER_CALL);
@@ -205,6 +208,7 @@ export async function measurePaths(trades, onProgress, opts = {}) {
        actionable — it is almost always a delisted or renamed ticker, and the
        fix is to correct that one symbol — but only if you know which one. */
     let throttled = 0;
+    const said = new Map((payload.skipped || []).map((s) => [s?.key, s?.why || ""]));
     for (const s of payload.skipped || []) {
       if (!s?.why) continue;
       if (!reasons.has(s.why)) reasons.set(s.why, new Set());
@@ -233,14 +237,19 @@ export async function measurePaths(trades, onProgress, opts = {}) {
 
     for (const g of batch) {
       const series = bars[barsKeyFor(g.symbol, g.exchange)];
-      if (!series || !series.length) { skipped += g.trades.length; continue; }
+      if (!series || !series.length) {
+        skipped += g.trades.length;
+        const why = said.get(barsKeyFor(g.symbol, g.exchange)) || "no bars";
+        if (!/429/.test(why)) for (const t of g.trades) failed.push({ t, why });
+        continue;
+      }
 
       for (const t of g.trades) {
         const pp = inPct.has(t) ? pricePath(t, series) : null;
         if (pp) pcts.push({ id: t.id, best_pct: pp.bestPct, worst_pct: pp.worstPct, pct_to: pp.to });
         const p = inR.has(t) ? tradePath(t, series) : null;
         /* "Skipped" is about the reading that was asked for. */
-        if (opts.pct ? !pp : !p) skipped++;
+        if (opts.pct ? !pp : !p) { skipped++; failed.push({ t, why: "no bars" }); } else read.push(t);
         if (!p) continue;
         patches.push({
           id: t.id,
@@ -277,7 +286,7 @@ export async function measurePaths(trades, onProgress, opts = {}) {
 
   onProgress?.({ done: groups.length, total: groups.length, phase: "done" });
   return {
-    measured, skipped, symbols: groups.length, stopped,
+    measured, skipped, symbols: groups.length, stopped, failed, read,
     reasons: [...reasons.entries()]
       .sort((a, b) => b[1].size - a[1].size)
       .map(([why, syms]) => ({ why, n: syms.size, symbols: [...syms] })),

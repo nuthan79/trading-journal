@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { measurePaths } from "@/lib/measure";
-import { tradeGap, tradesLine } from "@/lib/pictures";
+import { noteUnread, unreadReader } from "@/lib/unread";
+import { tradeGap, tradesLine, setAsideUnread } from "@/lib/pictures";
 
 /**
  * What the three Trades pictures share: the heading, the % and R control, and
@@ -59,6 +60,7 @@ async function start(trades, unit, onMeasured) {
   set({ busy: true, result: null, progress: null });
   try {
     const result = await measurePaths(trades, (progress) => set({ progress }), { pct: unit !== "r" });
+    noteUnread(result);
     if (result.measured > 0) await onMeasured?.();
     set({ result });
   } catch (e) {
@@ -68,30 +70,41 @@ async function start(trades, unit, onMeasured) {
   }
 }
 
-/** Every trade accounted for, and the button that reads the ones that have
- *  not been. Never pressed for anybody: a first run is hundreds of symbols on
- *  a source that limits how fast it is asked. */
+/**
+ * Every trade accounted for, and the button that reads the ones that have not
+ * been. Never pressed for anybody: a first run is hundreds of symbols on a
+ * source that limits how fast it is asked.
+ *
+ * WHAT ALREADY FAILED IS NAMED, on every visit, and is not offered under
+ * "Measure them" again: pressing that would fail the same way.
+ */
 export function TradesFoot({ rows, unit, counts, note = "", onMeasured }) {
   const { busy, progress, result } = useSyncExternalStore(subscribe, now, now);
-  const waiting = counts.why.unmeasured || 0;
+  const said = useMemo(() => setAsideUnread(counts, unreadReader()), [counts, result]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const waiting = said.why.unmeasured || 0;
   const sample = rows.some((t) => t.demo);
+  const again = new Set(said.failed);
   return (
     <div className="pic-foot" style={{ marginTop: 12 }}>
-      <p>{tradesLine(counts)}{note}</p>
+      <p>{tradesLine(said)}{note}</p>
       {waiting > 0 && sample && <p>These are sample trades, so there is nothing to measure.</p>}
-      {((waiting > 0 && !sample) || busy) && (
+      {((waiting + again.size > 0 && !sample) || busy) && (
         <div className="pic-tools" style={{ marginTop: 10 }}>
-          <button type="button" className="pic-btn" disabled={busy} onClick={() => start(rows, unit, onMeasured)}>
-            {busy ? (progress?.phase === "saving" ? "Saving…" : "Reading price history…") : "Measure them"}
-          </button>
+          {(waiting > 0 || busy) && (
+            <button type="button" className="pic-btn" disabled={busy}
+                    onClick={() => start(rows.filter((t) => !again.has(t)), unit, onMeasured)}>
+              {busy ? (progress?.phase === "saving" ? "Saving…" : "Reading price history…") : "Measure them"}
+            </button>
+          )}
+          {!busy && again.size > 0 && (
+            <button type="button" className="pic-link" onClick={() => start(said.failed, unit, onMeasured)}>Try those again</button>
+          )}
           {busy && progress?.total > 0 && <span role="status">{progress.done} of {progress.total} symbols</span>}
         </div>
       )}
       {!busy && result && (
         <p style={{ marginTop: 10 }} role="status">
           {result.measured > 0 ? `Measured ${result.measured} trade${result.measured === 1 ? "" : "s"}.` : "Nothing new was measured."}
-          {result.skipped > 0 && ` ${result.skipped} could not be read${result.reasons?.length
-            ? `: ${result.reasons.map((r) => `${r.symbols.slice(0, 6).join(", ")}${r.symbols.length > 6 ? ` and ${r.symbols.length - 6} more` : ""} (${r.why})`).join("; ")}` : ""}.`}
           {result.stopped && <> <b>Stopped early:</b> {result.stopped} Anything measured so far is saved, so pressing again carries on.</>}
         </p>
       )}

@@ -332,24 +332,56 @@ export function tradeGap(t, unit = "pct", { needsReading = true } = {}) {
  */
 export function tradePoints(rows = [], unit = "pct") {
   const why = {};
-  const points = [];
+  const points = [], missed = [];
   for (const t of rows) {
     const gap = tradeGap(t, unit);
-    if (gap) { why[gap] = (why[gap] || 0) + 1; continue; }
+    if (gap) { why[gap] = (why[gap] || 0) + 1; missed.push({ t, gap }); continue; }
     const exit = exitOf(t, unit);
     const best = Math.max(num(unit === "r" ? t.mfe_r : t.best_pct), exit);
     const worst = Math.min(num(unit === "r" ? t.mae_r : t.worst_pct), exit);
     points.push({ id: t.id, symbol: t.symbol, exit, best, worst, gave: best - exit,
                   days: num(t.heldDays), pnl: num(t.pnl), out: iso(t.exit_date), t });
   }
-  return { points, why, total: rows.length };
+  return { points, why, missed, total: rows.length };
+}
+
+const MISMATCH = "its price history does not match the prices paid, usually after a split";
+
+/**
+ * The trades that were looked up and could not be read, by reason, taken out
+ * of the counts they would otherwise hide in: "not measured yet" is a trade
+ * nobody has asked about, and these have been.
+ *
+ * @param failedWhy  (t) → the remembered reason, or null
+ */
+export function setAsideUnread(counts, failedWhy = () => null) {
+  const why = { ...counts.why }, by = new Map(), failed = [];
+  for (const { t, gap } of counts.missed || []) {
+    const said = gap === "mismatch" ? MISMATCH : gap === "unmeasured" ? failedWhy(t) : null;
+    if (!said) continue;
+    why[gap] -= 1;
+    if (gap === "unmeasured") failed.push(t);
+    if (!by.has(said)) by.set(said, []);
+    by.get(said).push(t.symbol);
+  }
+  return { ...counts, why, failed, unread: [...by].map(([reason, symbols]) => ({ reason, symbols })) };
+}
+
+export function unreadLine(groups = []) {
+  const n = groups.reduce((a, g) => a + g.symbols.length, 0);
+  if (!n) return "";
+  return `${n.toLocaleString("en-IN")} could not be read: ${groups.map(({ reason, symbols }) => {
+    const names = [...new Set(symbols)];
+    return `${names.slice(0, 6).join(", ")}${names.length > 6 ? ` and ${names.length - 6} more` : ""} (${reason})`;
+  }).join("; ")}.`;
 }
 
 /** The sentence under a Trades picture. Every row is in it once. */
-export function tradesLine({ shown, why, total, older = 0 }) {
+export function tradesLine({ shown, why, total, older = 0, unread = [], front = "" }) {
   const n = (v) => Number(v).toLocaleString("en-IN");
   const say = [
     why.unmeasured && `${n(why.unmeasured)} not measured yet`,
+    why.low && `${n(why.low)} never got ${front} in front`,
     why.sameDay && `${n(why.sameDay)} bought and sold the same day`,
     why.open && `${n(why.open)} still open`,
     why.stop && `${n(why.stop)} with no stop of your own, so no R`,
@@ -360,12 +392,78 @@ export function tradesLine({ shown, why, total, older = 0 }) {
     why.waiting && `${n(why.waiting)} whose prices did not arrive`,
     older && `${n(older)} older`,
   ].filter(Boolean);
-  return [`${n(shown)} of ${n(total)} shown.`, ...say.map((s) => `${s}.`)].join(" ");
+  return [`${n(shown)} of ${n(total)} shown.`, ...say.map((s) => `${s}.`), unreadLine(unread)].filter(Boolean).join(" ");
 }
 
 export const newestFirst = (a, b) =>
   (a.out === b.out ? String(a.symbol).localeCompare(String(b.symbol)) : a.out < b.out ? 1 : -1);
 export const gaveBackMost = (a, b) => b.gave - a.gave;
+
+/* ---- the exit map --------------------------------------------------- */
+
+/**
+ * What the map measures in, per unit. `floor` is the least a trade must have
+ * been up to have anything to keep: a share of a move of nothing is noise.
+ * `band` is how deep the loss band goes; the % steps stand near where the R
+ * ones do on a stop of about 7%.
+ */
+export const MAP = {
+  r: { floor: 0.5, band: 2, front: "half an R", steps: [["0.5R to 2R", 0.5, 2], ["2R to 5R", 2, 5], ["Big moves, 5R+", 5, null]] },
+  pct: { floor: 5, band: 20, front: "5%", steps: [["5% to 15%", 5, 15], ["15% to 40%", 15, 40], ["Big moves, 40%+", 40, null]] },
+};
+
+/** The points that hang on the map, and the ones that never got far enough
+ *  to, counted among the reasons. */
+export function exitMap(rows = [], unit = "pct") {
+  const all = tradePoints(rows, unit);
+  const points = all.points.filter((p) => p.best >= MAP[unit].floor);
+  const low = all.points.length - points.length;
+  return { ...all, points, why: low ? { ...all.why, low } : all.why, front: MAP[unit].front, shown: points.length };
+}
+
+/** The share of its best a trade kept, 0 to 1. Null for a loss: it kept none
+ *  of the move and lost some besides, which is a place in the band and not a
+ *  share. */
+export const shareKept = (p) => (p.exit < 0 ? null : p.best > 0 ? Math.min(1, p.exit / p.best) : null);
+
+/** How far below the ceiling: 0 at the best price, 1 at entry, 1 to 2 through
+ *  the loss band. `past` is a loss deeper than the band. */
+export function hangOf(p, unit = "pct") {
+  const share = shareKept(p);
+  if (share != null) return { at: 1 - share, past: false };
+  const deep = -p.exit / MAP[unit].band;
+  return { at: 1 + Math.min(1, deep), past: deep > 1 };
+}
+
+/** What a set of trades kept between them, 0 to 1, or null when nothing. */
+export function keptOverall(points = []) {
+  const best = sum(points, (p) => p.best), exit = sum(points, (p) => p.exit);
+  return best > 0 && exit / best >= 0.005 ? exit / best : null;
+}
+
+/** Round figures for a log axis, as many as leave `gap` pixels between them. */
+export function logTicks(lo, hi, px, gap = 56) {
+  if (!(lo > 0) || !(hi > lo)) return [];
+  const at = (v) => (Math.log(v / lo) / Math.log(hi / lo)) * px;
+  const out = [];
+  for (const set of [[1], [5], [2], [3], [7], [1.5], [2.5, 4, 6, 8, 9], [1.2, 1.4, 1.6, 1.8, 2.2, 3.5, 4.5, 5.5]]) {
+    for (let e = Math.floor(Math.log10(lo)); e <= Math.ceil(Math.log10(hi)); e++) for (const m of set) {
+      const v = +(m * 10 ** e).toPrecision(3);
+      if (v >= lo * 0.999 && v <= hi * 1.001 && out.every((o) => Math.abs(at(o) - at(v)) >= gap)) out.push(v);
+    }
+  }
+  return out.sort((a, b) => a - b);
+}
+
+/** Won and lost at each best point, in equal steps of a log scale. */
+export function bestBins(points, lo, hi, n = 36) {
+  const bins = Array.from({ length: n }, () => ({ won: 0, lost: 0 }));
+  for (const p of points) {
+    const i = clamp(Math.floor((Math.log(p.best / lo) / Math.log(hi / lo)) * n), 0, n - 1);
+    bins[i][p.exit < 0 ? "lost" : "won"]++;
+  }
+  return bins;
+}
 
 /* ---- flight paths --------------------------------------------------- */
 
