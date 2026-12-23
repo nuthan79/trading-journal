@@ -88,7 +88,7 @@ export function placeLabels(points, { width, height, left = 0, top = 0, blocked 
     ].map(([anchor, dx, dy]) => {
       const x = p.x + dx, cy = p.y + dy;
       const x0 = anchor === "start" ? x : anchor === "end" ? x - w : x - w / 2;
-      return { anchor, x, y: cy + 4, box: { x0, x1: x0 + w, y0: cy - LINE / 2, y1: cy + LINE / 2 } };
+      return { anchor, x, y: cy + 4, box: { x0: x0 - 3, x1: x0 + w + 3, y0: cy - LINE / 2, y1: cy + LINE / 2 } };
     });
     const inside = ({ box }) => box.x0 >= left && box.x1 <= width && box.y0 >= top && box.y1 <= height;
     const clear = ({ box }) => !placed.some((b) => hit(box, b))
@@ -274,9 +274,6 @@ export function tradePoints(rows = [], unit = "pct") {
   return { points, why, total: rows.length };
 }
 
-/** Whether any row could be drawn in R at all — the unit control hides when not. */
-export const hasR = (rows = []) => rows.some((t) => !tradeGap(t, "r"));
-
 /** The sentence under a Trades picture. Every row is in it once. */
 export function tradesLine({ shown, why, total, older = 0 }) {
   const n = (v) => Number(v).toLocaleString("en-IN");
@@ -319,7 +316,7 @@ export function latestFlights(rows = [], unit = "pct", limit = FLIGHTS) {
     if (t.status !== "closed") count("open");
     else if (unit === "r" && ["stop", "price"].includes(tradeGap(t, "r"))) count(tradeGap(t, "r"));
   }
-  return { draw, why, older: closed.length - latest.length, total: rows.length };
+  return { draw, why, latest: latest.length, older: closed.length - latest.length, total: rows.length };
 }
 
 /**
@@ -362,10 +359,11 @@ export function targetResult(flights, target, unit = "pct") {
   return unit === "r" ? total : flights.length ? total / flights.length : NaN;
 }
 
-/** The slider's ends and step, from the highest close on screen. The top end
- *  is past every close, so it means no target. */
+/** The slider's ends and step, from the best close of each trade. Scaled like
+ *  the picture, so one trade up 500% does not leave the rest a single notch.
+ *  The top end means no target. */
 export function targetRange(flights) {
-  const best = Math.max(0, ...flights.flatMap((f) => f.pts.slice(1, -1).map((p) => p[1])));
+  const best = axisRange(flights.map((f) => Math.max(0, ...f.pts.slice(1, -1).map((p) => p[1])))).hi;
   if (!(best > 0)) return null;
   const raw = best / 40;
   const p = 10 ** Math.floor(Math.log10(raw));

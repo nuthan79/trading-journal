@@ -778,7 +778,9 @@ export default function Trades({ all, diary = [], onEdit, onExit, onDelete, onNe
           ))}
         </div>
         </TabsAnd>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+        {/* Wraps only over a picture: a picture must fit a phone, and the
+            table's own row stays as it always was. */}
+        <div style={{ display: "flex", gap: 8, alignItems: "center", ...(pictured ? { flexWrap: "wrap" } : null) }}>
           {/**
             * THE TABS STAY VISIBLE; ONLY THE SAVED ONES GO IN A MENU.
             *
