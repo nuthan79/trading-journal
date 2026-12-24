@@ -6,7 +6,7 @@ import { historyOf, windowAt, isKind, quietList, typicalLine, tallyOf, pathCount
          targetResult, targetRange, axisRange, ticks, inUnit, clamp, WINDOWS, TYPICAL } from "@/lib/pictures";
 import { loadFlightBars, barsOf, askAgain } from "@/lib/flightBars";
 import { usePicChoice } from "@/lib/usePicChoice";
-import { useWidth, calm } from "./parts";
+import { useWidth, calm, covered } from "./parts";
 import TradeFrame, { useUnit, useMeasuring, TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
 /**
@@ -219,8 +219,7 @@ export default function FlightPaths({ rows, onOpen, onMeasured }) {
   /* The picked trade, whatever line the mouse is over. */
   const mine = sel != null && flights.has(sel) && flights.get(sel) !== "mismatch" ? sel : null;
   const onKey = (e) => {
-    /* The trade's own panel is open over this and has the keys. */
-    if (document.querySelector(".modal")) return;
+    if (covered()) return;
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (step && order.length) {
       e.preventDefault();

@@ -22,6 +22,11 @@ export function useWidth() {
 export const calm = () =>
   typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
+/** A trade is open over the picture. The chart it was opened from still has the
+ *  focus, and the panel listens on the whole page, so without this one press
+ *  would act on both. */
+export const covered = () => !!document.querySelector(".modal");
+
 /** 0 to 1 over `ms` each time `play` is called, and 1 when at rest. With
  *  reduced motion it goes straight there. */
 export function usePlay(ms) {

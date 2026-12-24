@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { exitsBook, exitsShown, exitsLayout, keptClass, keptLists, bestToSold, plain, exitText, exitStrip, inUnit, clamp, KEPT } from "@/lib/pictures";
 import { dmy, dmyLong } from "@/lib/format";
 import { usePicChoice, PIC_CHOICES } from "@/lib/usePicChoice";
-import { useWidth, calm } from "./parts";
+import { useWidth, calm, covered } from "./parts";
 import TradeFrame, { TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
 /**
@@ -74,6 +74,7 @@ export default function Exits({ rows, onOpen, onMeasured }) {
     return best;
   };
   const onKey = (e) => {
+    if (covered()) return;
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (step) {
       e.preventDefault();

@@ -97,5 +97,10 @@ test("Paths opens the picked trade, never the one under the mouse", () => {
   ok(/const mine = sel != null && /.test(f)); eq(f.split("onOpen?.(").length, 3); eq(f.split("onOpen?.(mine)").length, 3);
   ok(/\{mine && <> <button type="button" className="pic-link" style=\{\{ visibility: told\.id === mine \? "visible" : "hidden" \}\}/.test(f), "hidden in its place");
   ok(/Open this trade<\/button>/.test(f)); ok(/e\.key === "Enter" && mine/.test(f)); ok(/Enter opens the picked one/.test(f));
-  ok(/if \(document\.querySelector\("\.modal"\)\) return;/.test(f), "Escape shuts the trade without letting go of the pick");
+});
+
+test("a trade open over Paths or Exits has the keys to itself", () => {
+  for (const f of ["FlightPaths", "Exits"]) ok(/const onKey = \(e\) => \{\s*if \(covered\(\)\) return;/.test(pic(f)), f);
+  ok(/covered = \(\) => !!document\.querySelector\("\.modal"\)/.test(pic("parts")));
+  ok(/className="modal"/.test(src("components/journal/PositionDetail.jsx")), "the class it looks for is the panel's");
 });
