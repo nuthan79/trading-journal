@@ -5,6 +5,7 @@ import { pctCloses } from "@/lib/path";
 import { historyOf, windowAt, isKind, quietList, typicalLine, tallyOf, pathCounts, tradePoints, flightOf, atTarget,
          targetResult, targetRange, axisRange, ticks, inUnit, clamp, WINDOWS, TYPICAL } from "@/lib/pictures";
 import { loadFlightBars, barsOf, askAgain } from "@/lib/flightBars";
+import { usePicChoice } from "@/lib/usePicChoice";
 import { useWidth, calm } from "./parts";
 import TradeFrame, { useUnit, useMeasuring, TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
@@ -24,23 +25,24 @@ const FIRST = 22, SETTLE = 450, STEP = 110;
 const H = 360, LEFT = 54, RIGHT = 14, STRIP = 84, BASE = 55, EDGE = 9;
 const KINDS = [["all", "Both"], ["win", "Winners"], ["lose", "Losers"]];
 
-export default function FlightPaths({ rows, onMeasured }) {
+export default function FlightPaths({ rows, onOpen, onMeasured }) {
   const [box, W] = useWidth();
   const [unit, setUnit, canR] = useUnit(rows, { needsReading: false });
   const measuring = useMeasuring();
   const history = useMemo(() => historyOf(rows, unit), [rows, unit]);
   const { list } = history, n = list.length;
 
-  const [size, setSize] = useState(20);                 // Infinity is All
+  const [sizeId, setSize, showSize] = usePicChoice("paths-size");
+  const size = sizeId === "all" ? Infinity : Number(sizeId);
   const [at, setAt] = useState(null);                   // null is the latest
-  const [picked, setPicked] = useState("all");
+  const [picked, setPicked] = usePicChoice("paths-kind");
   const win = windowAt(n, size, at);
   const oneKind = list.every((e) => e.v > 0) || list.every((e) => !(e.v > 0));
   const kind = oneKind ? "all" : picked;
   const [sel, setSel] = useState(null);
   const [over, setOver] = useState(null);
   const hot = over ?? sel;
-  const [long, setLong] = useState(false);
+  const [sessions, setSessions] = usePicChoice("paths-sessions");
 
   /* ---- prices ------------------------------------------------------- */
 
@@ -110,6 +112,8 @@ export default function FlightPaths({ rows, onMeasured }) {
   /* ---- the scale ---------------------------------------------------- */
 
   const longest = Math.max(2, ...[...flights.values()].filter((f) => f !== "mismatch").map((f) => f.sessions));
+  /* Only where there is more to see: its button is not there otherwise. */
+  const long = sessions === "all" && longest > FIRST;
   const days = long ? Math.max(2, axisRange([...flights.values()].filter((f) => f !== "mismatch").map((f) => f.sessions)).hi) : Math.min(FIRST, longest);
   const lines = useMemo(() => typical.map((l) => ({ ...l, pts: typicalLine(l.have, Math.round(days)) })), [typical, days]);
   const g = useMemo(() => {
@@ -143,7 +147,7 @@ export default function FlightPaths({ rows, onMeasured }) {
   const resize = (next) => {
     moving.current = true;
     setPlaying(false); setSel(null);
-    setSize(next);
+    setSize(next === Infinity ? "all" : String(next));
     setAt(win.to >= n ? null : win.to - Math.min(next, n));       // its right-hand end stays put
   };
   const play = () => {
@@ -151,7 +155,7 @@ export default function FlightPaths({ rows, onMeasured }) {
     moving.current = true;
     setSel(null); setOver(null);
     const w = Math.min(everything || win.last === 0 ? 20 : size, n);
-    if (w !== size) setSize(w);
+    if (w !== size) showSize(String(w));                // the playing's doing, not a choice
     if (calm() || n <= w) { setAt(null); return; }
     if (win.to >= n || everything) setAt(0);
     setPlaying(true);
@@ -212,14 +216,19 @@ export default function FlightPaths({ rows, onMeasured }) {
     return { x: end ? x - 10 : x + 11, y: clamp(g.y(v) + (end ? -12 : 4), 14, H - 40), end };
   })() : null;
   const order = drawn.map((d) => d.id);
+  /* The picked trade, whatever line the mouse is over. */
+  const mine = sel != null && flights.has(sel) && flights.get(sel) !== "mismatch" ? sel : null;
   const onKey = (e) => {
+    /* The trade's own panel is open over this and has the keys. */
+    if (document.querySelector(".modal")) return;
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key];
     if (step && order.length) {
       e.preventDefault();
       const i = order.indexOf(sel);
       setOver(null);
       setSel(order[i < 0 ? (step > 0 ? 0 : order.length - 1) : clamp(i + step, 0, order.length - 1)]);
-    } else if (e.key === "Escape") setSel(null);
+    } else if (e.key === "Enter" && mine) onOpen?.(mine);
+    else if (e.key === "Escape") setSel(null);
   };
   const thin = drawn.length > 40 ? Math.max(0.1, 0.2 * Math.sqrt(80 / Math.max(80, drawn.length))) : 0.38;
   const busy = !stopped && !measuring && (!here || !filled);
@@ -233,7 +242,9 @@ export default function FlightPaths({ rows, onMeasured }) {
         <>
           <div className="pic-say pic-say1" aria-live={playing ? "off" : "polite"}>
             {told ? (
-              <p><b>{told.symbol}</b>: best <b>{inUnit(told.best, unit)}</b>, got out at <b>{inUnit(told.exit, unit)}</b> after {told.sessions} session{told.sessions === 1 ? "" : "s"}.</p>
+              <p><b>{told.symbol}</b>: best <b>{inUnit(told.best, unit)}</b>, got out at <b>{inUnit(told.exit, unit)}</b> after {told.sessions} session{told.sessions === 1 ? "" : "s"}.
+                {mine && <> <button type="button" className="pic-link" style={{ visibility: told.id === mine ? "visible" : "hidden" }}
+                                    onClick={() => onOpen?.(mine)}>Open this trade</button></>}</p>
             ) : (
               <p><b>{win.to - win.from >= n ? `All ${n.toLocaleString("en-IN")}` : `Trades ${(win.from + 1).toLocaleString("en-IN")} to ${win.to.toLocaleString("en-IN")}`}</b>
                 {kind !== "all" && `, the ${kind === "win" ? "winners" : "losers"}`}. {kind !== "lose" && `${tally.won} won`}{kind === "all" && ", "}{kind !== "win" && `${tally.lost} lost`}
@@ -255,7 +266,7 @@ export default function FlightPaths({ rows, onMeasured }) {
                 ))}
               </span>
             )}
-            {longest > FIRST && <button type="button" className="pic-btn pic-tog" aria-pressed={long} onClick={() => setLong(!long)}>All sessions</button>}
+            {longest > FIRST && <button type="button" className="pic-btn pic-tog" aria-pressed={long} onClick={() => setSessions(long ? "first" : "all")}>All sessions</button>}
           </div>
         </>
       )}
@@ -264,7 +275,7 @@ export default function FlightPaths({ rows, onMeasured }) {
           <>
             {!g ? <p className="pic-q" role="status" style={{ minHeight: here ? 0 : H }}>{here ? stopped || "None of these can be drawn. The line below says why." : "Reading daily prices…"}</p> : (
               <svg viewBox={`0 0 ${W} ${H}`} style={{ height: H }} className="pic-map" role="slider" tabIndex={0} onKeyDown={onKey}
-                   aria-label="Paths of the chosen trades. The arrow keys move between them, Escape lets go."
+                   aria-label="Paths of the chosen trades. The arrow keys move between them, Enter opens the picked one, Escape lets go."
                    aria-valuemin={0} aria-valuemax={order.length} aria-valuenow={order.indexOf(sel) + 1}
                    aria-valuetext={told ? `${told.symbol}: best ${inUnit(told.best, unit)}, got out at ${inUnit(told.exit, unit)} after ${told.sessions} sessions` : "none picked"}
                    onPointerLeave={() => setOver(null)} onClick={(e) => { if (e.target === e.currentTarget) setSel(null); }}>

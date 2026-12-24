@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import Money from "@/components/Money";
 import { tradePoints, axisRange, ticks, inUnit, clamp, newestFirst, gaveBackMost } from "@/lib/pictures";
+import { usePicChoice } from "@/lib/usePicChoice";
 import TradeFrame, { useUnit, TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
 /** Worst point, best point and exit, one bar a trade. The pale bar is where
@@ -11,7 +12,7 @@ const PAGE = 50;
 
 export default function Bars({ rows, onOpen, onMeasured }) {
   const [unit, setUnit, canR] = useUnit(rows);
-  const [sort, setSort] = useState("new");
+  const [sort, setSort] = usePicChoice("bars-sort");
   const [more, setMore] = useState({ rows, n: PAGE });
   const limit = more.rows === rows ? more.n : PAGE;       // a new list starts at the top again
 

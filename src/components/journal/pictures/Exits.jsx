@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { exitsBook, exitsShown, exitsLayout, keptClass, keptLists, bestToSold, plain, exitText, exitStrip, inUnit, clamp, KEPT } from "@/lib/pictures";
 import { dmy, dmyLong } from "@/lib/format";
+import { usePicChoice, PIC_CHOICES } from "@/lib/usePicChoice";
 import { useWidth, calm } from "./parts";
 import TradeFrame, { TradesFoot, allOpen, OpenOnly } from "./TradeFrame";
 
@@ -35,7 +36,10 @@ export default function Exits({ rows, onOpen, onMeasured }) {
   const book = useMemo(() => exitsBook(rows), [rows]);
   const { unit } = book;
   const [older, setOlder] = useState(0);
-  const [group, setGroup] = useState(0);
+  /* A book in R and one in % have different groups, so each has its own choice.
+     An empty group is drawn as All, by exitsShown, and stays chosen. */
+  const groups = PIC_CHOICES[`exits-group-${unit}`];
+  const [groupId, setGroup] = usePicChoice(`exits-group-${unit}`), group = groups.indexOf(groupId);
   const view = useMemo(() => exitsShown(book, older, group), [book, older, group]);
   const { dots } = view;
 
@@ -107,7 +111,7 @@ export default function Exits({ rows, onOpen, onMeasured }) {
           <div className="pic-tools pic-mid1">
             {view.groups.filter((b) => b.n > 0).map((b) => (
               <button key={b.i} type="button" className="pic-btn pic-tog" aria-pressed={view.group === b.i}
-                      onClick={() => { setGroup(b.i); fresh(); }}>{b.name}</button>
+                      onClick={() => { setGroup(groups[b.i]); fresh(); }}>{b.name}</button>
             ))}
           </div>
         </>

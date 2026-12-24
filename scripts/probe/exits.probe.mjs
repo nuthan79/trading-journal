@@ -141,7 +141,7 @@ test("names and dots: hover shows, a click picks, only a clicked dot opens a lis
   ok(/setOpen/.test(fn("pickDot"))); ok(!/setOpen/.test(fn("pickRow")));
   eq(s.split("scrollIntoView").length, 2, "one scroll in the picture"); ok(/scrollIntoView\(\{ block: "nearest", behavior: calm\(\) \? "auto" : "smooth" \}\)/.test(fn("pickRow")));
   const keys = fn("onKey"); ok(/setSel\(/.test(keys) && !/pickDot|setOpen/.test(keys), "the keys open nothing");
-  ok(/const fresh = [^\n]*setOpen\(SHUT\)/.test(s)); ok(/setGroup\(b\.i\); fresh\(\)/.test(s)); ok(/setSel\(null\); fresh\(\)/.test(s));
+  ok(/const fresh = [^\n]*setOpen\(SHUT\)/.test(s)); ok(/setGroup\(groups\[b\.i\]\); fresh\(\)/.test(s)); ok(/setSel\(null\); fresh\(\)/.test(s));
   ok(/\{l\.length > FIRST && \(/.test(s) && /FIRST = 6/.test(s)); ok(/!l\.length && [^\n]*None here/.test(s));
   ok(s.indexOf("<Picked at") < s.indexOf('className="pic-lists"') && s.indexOf('className="pic-lists"') < s.indexOf("<TradesFoot"));
 });

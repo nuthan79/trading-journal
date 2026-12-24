@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { measurePaths } from "@/lib/measure";
 import { noteUnread, unreadReader } from "@/lib/unread";
+import { usePicChoice } from "@/lib/usePicChoice";
 import { tradeGap, tradesLine, setAsideUnread, unreadLine } from "@/lib/pictures";
 
 /**
@@ -10,7 +11,7 @@ import { tradeGap, tradesLine, setAsideUnread, unreadLine } from "@/lib/pictures
  * the line underneath that accounts for every trade.
  */
 export function useUnit(rows, opts) {
-  const [unit, setUnit] = useState("pct");
+  const [unit, setUnit] = usePicChoice("unit");       // one choice for Paths and Bars
   /* R only where some of these trades have a stop of their own, and never on
      one axis with %. */
   const canR = rows.some((t) => !tradeGap(t, "r", opts));
